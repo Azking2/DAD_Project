@@ -117,7 +117,7 @@
               </Border>
               <StackPanel Grid.Column="1" Spacing="15">
                 <Border Classes="card"><StackPanel Spacing="12"><TextBlock Classes="section-title" Text="Cashier workflow"/><TextBlock Classes="muted" Text="01  Find the lister receipt and compare buyer + fish details." TextWrapping="Wrap"/><TextBlock Classes="muted" Text="02  Record cash received. Any unpaid amount remains as computed credit." TextWrapping="Wrap"/><TextBlock Classes="muted" Text="03  Collect later credit oldest listing first, in one database transaction." TextWrapping="Wrap"/><Button Classes="primary" Content="Receive a payment" Command="{Binding NavigateCommand}" CommandParameter="2" HorizontalAlignment="Left"/></StackPanel></Border>
-                <Border Classes="card"><StackPanel Spacing="9"><TextBlock Classes="section-title" Text="Integration status"/><TextBlock Text="Mobile service contract: /api/v1/mobile/listings" FontSize="12" Foreground="#183247" TextWrapping="Wrap"/><TextBlock Classes="muted" Text="The phone prototype currently uses in-memory demo mode. This desktop build can accept a compatible test payload when its development API is enabled." FontSize="11" TextWrapping="Wrap"/></StackPanel></Border>
+                <Border Classes="card"><StackPanel Spacing="9"><TextBlock Classes="section-title" Text="Integration status"/><TextBlock Text="Mobile service contract: /api/v1/mobile/listings" FontSize="12" Foreground="#183247" TextWrapping="Wrap"/><TextBlock Classes="muted" Text="Mobile submissions appear here after the cashier API saves them to SQLite." FontSize="11" TextWrapping="Wrap"/></StackPanel></Border>
               </StackPanel>
             </Grid>
           </StackPanel>

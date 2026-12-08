@@ -30,7 +30,7 @@ internal sealed class Program
         }
 
         BuildAvaloniaApp().StartWithClassicDesktopLifetime(args);
-        App.MobileApi?.StopAsync().GetAwaiter().GetResult();
+        if (App.MobileApi is { } api) Task.Run(() => api.StopAsync()).GetAwaiter().GetResult();
         if (App.Services is IDisposable disposable) disposable.Dispose();
     }
 

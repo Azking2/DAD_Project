@@ -25,7 +25,6 @@ public partial class App : Application
                     Services.GetRequiredService<ListLink.Desktop.Services.ListingService>(),
                     Services.GetRequiredService<ListLink.Desktop.Services.PaymentService>())
             };
-            desktop.Exit += (_, _) => MobileApi?.StopAsync().GetAwaiter().GetResult();
         }
         base.OnFrameworkInitializationCompleted();
     }

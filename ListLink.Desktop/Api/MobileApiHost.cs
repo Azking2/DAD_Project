@@ -13,6 +13,8 @@ namespace ListLink.Desktop.Api;
 
 public static class MobileApiHost
 {
+    public static event Action? ListingSaved;
+
     public static async Task<WebApplication> StartAsync(string databasePath, string url, CancellationToken cancellationToken = default)
     {
         var builder = WebApplication.CreateBuilder(new WebApplicationOptions { ApplicationName = typeof(MobileApiHost).Assembly.FullName });
@@ -85,6 +87,7 @@ public static class MobileApiHost
             db.Transactions.Add(sale);
             try { await db.SaveChangesAsync(); }
             catch (DbUpdateException) { return Results.Conflict(new { error = "The listing could not be saved. Check its idempotency key and try again." }); }
+            ListingSaved?.Invoke();
             return Results.Created($"/api/v1/mobile/listings/{sale.ReceiptNumber}", ToResponse(sale));
         });
 

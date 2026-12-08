@@ -4,12 +4,12 @@ This README is the shared handoff for the ListLink Desktop Application Developme
 
 ## 1. Project context and goal
 
-Our Research Method (RM) capstone is **“Development and Evaluation of a Mobile-Integrated Transaction Management System for the City Fish Landing Terminal in Bagontaas, Valencia City, Bukidnon.”** The capstone's proposed solution is a mobile app for listers. The terminal already has its own desktop system. For the separate DAD subject, the instructor allowed us to create a desktop application related to the capstone, so our team chose to create a classroom-scale desktop cashier system that models the existing terminal process and can serve as the receiving side for a future MAD/mobile demonstration.
+Our Research Method (RM) capstone is **“Development and Evaluation of a Mobile-Integrated Transaction Management System for the City Fish Landing Terminal in Bagontaas, Valencia City, Bukidnon.”** The capstone's proposed solution is a mobile app for listers. The terminal already has its own desktop system. For the separate DAD subject, the instructor allowed us to create a desktop application related to the capstone, so our team chose to create a classroom-scale desktop cashier system that models the existing terminal process and receives listings from the MAD mobile app.
 
 The intended demo relationship is:
 
 - **DAD desktop:** a small, independent model of the existing terminal cashier workflow, using a local demo database.
-- **MAD mobile app:** the lister-side ListLink prototype, which may submit a fish listing to the DAD development API after the Flutter app is wired to it.
+- **MAD mobile app:** the lister-side ListLink prototype, which submits fish listings to the DAD development API.
 - **RM capstone:** the research project describing and evaluating the mobile-integrated process. This DAD repository is a related subject project, not the full capstone system.
 
 The DAD app does not copy or connect to the terminal's proprietary production software/database. It models a limited workflow based on the materials our team provided. The database uses fictional demo customers and transactions.
@@ -22,7 +22,7 @@ The team supplied these materials during the work:
 - `ListLink.pptx` — our team's DAD presentation/planning deck. It describes the general ListLink/mobile integration plan.
 - `ITSD81 Final Project Handout.pdf` and `ITSD81 Final Project Testing Guide.pdf` — instructor-provided DAD project/presentation and testing guidance. These are course instructions; follow them when preparing the class submission.
 - Interview screenshots of the existing terminal screens — examples include sales transactions, customer central information, collection entry, AR/customer balance summary, Sales Summary, and a Factor(a) report. They informed the look and the limited screens, but the screenshots did not explain every rule behind the actual terminal system.
-- The MAD sample repository: [Azking2/MAD_Project](https://github.com/Azking2/MAD_Project). It is a Flutter/Dart prototype with demo/in-memory behavior. Its draft listing fields informed the optional DAD bridge. The MAD repository has not been modified by this DAD work.
+- The MAD sample repository: [Azking2/MAD_Project](https://github.com/Azking2/MAD_Project). Its original listing fields informed the DAD bridge. The Flutter app now loads the DAD catalogs and submits listings through that bridge.
 
 **Important:** distinguish the instructor's instructions from the team's proposal. If a detail is unclear or unapproved, retain it as an assumption for instructor/team review; do not report that it was approved or observed as fact.
 
@@ -114,7 +114,7 @@ The test suite currently has **8 passing tests**, including full and partial pay
 
 ## 7. Optional development API for the MAD demo
 
-The desktop API is **off by default**. When enabled, it writes accepted mobile listings to the same SQLite file the desktop uses, so the cashier listing queue can display them.
+For an Android emulator or USB debugging phone, run `Start-ConnectedDemo.ps1` in the MAD project to launch both apps with matching settings. The desktop API is **off by default** when starting the desktop alone. When enabled, it writes accepted mobile listings to the same SQLite file the desktop uses, so the cashier listing queue can display them.
 
 From a Windows Command Prompt, set environment values in that command window before starting the development app:
 
@@ -125,7 +125,7 @@ set LISTLINK_API_URL=http://0.0.0.0:5097
 dotnet run --project ListLink.Desktop\ListLink.Desktop.csproj
 ```
 
-The phone uses the host computer's LAN IP address, for example `http://192.168.1.25:5097`, rather than `localhost`. Both devices need to reach each other on the same configured network. The mobile client must send `X-ListLink-Api-Key` on API calls. Windows Firewall may need a classroom-approved rule for the demo port.
+For the Wi-Fi setup, the phone uses the host computer's LAN IP address, for example `http://192.168.1.25:5097`, rather than `localhost`. Both devices need to reach each other on the same configured network. The mobile client must send `X-ListLink-Api-Key` on API calls. Windows Firewall may need a classroom-approved rule for the demo port.
 
 The MAD app is wired to this API. From the `MAD_Project` folder, run `flutter pub get`, then launch it with the PC's real IP and the same temporary key:
 
@@ -181,7 +181,24 @@ Before changing the app:
 
 - Classic-style UI revision: built and visually checked on the development workstation.
 - Windows x64 self-contained publish: present under `outputs/ListLinkDAD-ClassicUI-x64/`.
-- Automated tests: 7 passed at last verification.
-- Mobile phone-to-desktop end-to-end test: still needs the team to wire the Flutter client, configure a reachable LAN endpoint, and test it on the presentation network.
+- Automated tests: 8 passed at last verification.
+- The connected-demo verification below used the desktop source build launched by MAD.
 - Clean Windows profile/restart check: still recommended before the final class demo.
 - Instructor review of the draft reconciliation and uncertain business rules: still pending.
+
+### December 8, 2026 integration changes
+
+| Change | Why |
+| --- | --- |
+| `Api/MobileApiHost.cs` raises `ListingSaved` after SQLite commits a new listing. | The cashier refresh corresponds to a durable sale. Failed saves and retries returning an existing receipt do not announce a new listing. |
+| `Views/MainWindow.axaml.cs` listens for that event, dispatches the existing refresh command on the Avalonia UI thread, and unsubscribes when the window closes. | The open cashier window can show an incoming receipt and updated totals without a manual refresh or reopening the screen. |
+| `Views/MainWindow.axaml` now describes mobile submissions being saved to SQLite. | The previous dashboard message described the phone as an in-memory prototype even when a real receipt had arrived. |
+| `App.axaml.cs` and `Program.cs` now stop the API once, after the desktop UI loop exits. | Closing a connected cashier could leave its process running and its executable locked. A clean exit releases the workstation for the next launch. |
+
+The companion MAD launcher starts or reuses the authenticated cashier endpoint, supplies matching settings to Flutter, and forwards the device port through ADB for emulator or USB use. This addresses the blank buyer and fish selectors caused by missing connection settings. MAD now shows catalog loading and errors on the listing and account screens, gates review on catalog availability, identifies missing selections, checks finite positive quantities and prices, enforces two-decimal unit prices, and removes an inactive menu button. Section 7 covers launch options. The existing desktop SQLite database remains the persistent store for both apps.
+
+### End-to-end verification
+
+On December 8, 2026, a lister using the Pixel 5 emulator submitted two tubs of Bangus at ₱125 each for Demo Buyer 1042. MAD displayed receipt `CF-20261208-4BC7D5DA`. The open cashier window automatically showed the same receipt with ₱250.00 awaiting payment. The receipt was still visible after restarting the cashier, and closing the cashier released its process. This sale used a disposable SQLite database. The apps were then launched against the normal cashier database and MAD loaded its buyer and fish catalogs.
+
+All eight desktop tests passed, the Dart API client smoke test passed, and `flutter analyze` reported no issues. The end-to-end test used an Android emulator. Testing a physical phone over the presentation Wi-Fi remains pending.
