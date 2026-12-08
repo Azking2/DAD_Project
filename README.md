@@ -34,7 +34,7 @@ The desktop app is called **ListLink | Fish Landing Cashier**. It is built with 
 
 - **Overview:** sales value, recorded payments, calculated outstanding credit, open listing count, and recent listings.
 - **Lister Listings:** searchable/filterable list of lister/mobile-origin sales. Item quantities, units, and prices are read-only to the cashier.
-- **Receive Payment:** find a listing by receipt number, inspect buyer/lister/item details, enter cash, apply at most the outstanding balance, show change, and leave any unpaid amount as credit. The cashier cannot change the listing's fish, quantity, or price. A receipt preview is produced after saving; thermal printing is not implemented.
+- **Receive Payment:** find a listing by receipt number, inspect buyer/lister/item details, enter cash, apply at most the outstanding balance, show change, and leave any unpaid amount as credit. The cashier cannot change the listing's fish, quantity, or price. After saving, the cashier can preview the receipt and open the Windows system print dialog.
 - **Customer Credit:** view buyers with open balances and collect cash across oldest unpaid listings first. Allocations share a single payment reference and are saved in one database transaction. If saving any allocation fails, all allocations roll back.
 - **Sales Summary:** totals for listings, payments, and accounts receivable, with a listing table.
 - **Customers:** read-only demo customer master, inspired by the photographed customer-central-information screen.
@@ -110,7 +110,7 @@ Create a fresh self-contained Windows x64 package:
 dotnet publish ListLink.Desktop\ListLink.Desktop.csproj -c Release -r win-x64 --self-contained true -o outputs\ListLinkDAD-ClassicUI-x64
 ```
 
-The test suite currently has **8 passing tests**, including full and partial payment, overpayment/change, duplicate payment rejection, oldest-first collection, rollback after a database write failure, fresh-context persistence, invalid inputs, and the mobile API-to-SQLite listing flow. The tests use throwaway SQLite databases, not the workstation demo database.
+The test suite currently has **13 passing tests**, including full and partial payment, overpayment/change, duplicate payment rejection, oldest-first collection, rollback after a database write failure, fresh-context persistence, invalid inputs, and the mobile API-to-SQLite listing flow. The tests use throwaway SQLite databases, not the workstation demo database.
 
 ## 7. Optional development API for the MAD demo
 
@@ -154,7 +154,7 @@ Not implemented because the materials did not establish reliable rules for them:
 
 - Factora calculations: commissions, ticket/labor/hakot deductions, parking, ice, cash-out, and other expenses.
 - Inventory/stock/container tracking and production tub conversions.
-- Thermal printer integration and the exact terminal receipt format.
+- Printer-specific commands and the exact terminal receipt format. The Windows and Android system print dialogs support configured print services.
 - Production customer credit policy, account permissions, authentication, and audit controls.
 - Production database/API connectivity, real migration of terminal records, or deployment to the terminal network.
 
@@ -181,7 +181,7 @@ Before changing the app:
 
 - Classic-style UI revision: built and visually checked on the development workstation.
 - Windows x64 self-contained publish: present under `outputs/ListLinkDAD-ClassicUI-x64/`.
-- Automated tests: 8 passed at last verification.
+- Automated tests: 13 passed at last verification.
 - The connected-demo verification below used the desktop source build launched by MAD.
 - Clean Windows profile/restart check: still recommended before the final class demo.
 - Instructor review of the draft reconciliation and uncertain business rules: still pending.
@@ -202,3 +202,20 @@ The companion MAD launcher starts or reuses the authenticated cashier endpoint, 
 On December 8, 2026, a lister using the Pixel 5 emulator submitted two tubs of Bangus at ₱125 each for Demo Buyer 1042. MAD displayed receipt `CF-20261208-4BC7D5DA`. The open cashier window automatically showed the same receipt with ₱250.00 awaiting payment. The receipt was still visible after restarting the cashier, and closing the cashier released its process. This sale used a disposable SQLite database. The apps were then launched against the normal cashier database and MAD loaded its buyer and fish catalogs.
 
 All eight desktop tests passed, the Dart API client smoke test passed, and `flutter analyze` reported no issues. The end-to-end test used an Android emulator. Testing a physical phone over the presentation Wi-Fi remains pending.
+
+## December 9, 2026 cashier updates
+
+- Changing the receipt number clears the previous payment target and cash entry. Look up the new receipt before saving.
+- Cash entry accepts positive peso amounts such as `12.50` and `1,250.00`. An ambiguous entry such as `12,50` is rejected.
+- Sales Summary and Overview use all listings. Searching the listing queue applies only to that queue.
+- A saved payment or credit collection can be printed using the Windows system print dialog.
+- The EF migration adds a SQLite corrections table to existing installations. A reviewer can approve changes to buyer, fish, quantity, or price on unpaid mobile receipts. Approval records the old and new values and the reviewer. Receipts with payments are protected from changes.
+
+For administrator review, close any running cashier, then run these commands from the MAD folder in PowerShell. Use a separate review key known to the reviewer. The launcher supplies the mobile pairing key independently.
+
+```powershell
+$env:LISTLINK_ADMIN_KEY = [System.Net.NetworkCredential]::new('', (Read-Host 'Administrator review key' -AsSecureString)).Password
+.\Start-ConnectedDemo.ps1
+```
+
+On Android, open **Records**, select a receipt, and choose **Request a correction**. On Windows, open **Review → Listing corrections**, select the row, enter the review key, and approve or reject it. Reopen **Records** to see an approved change.

@@ -35,3 +35,15 @@ The MAD app loads buyer and fish IDs from the endpoints above. It sends `client_
 ## Safety boundary
 
 This service uses one shared demo key over plain HTTP and has no production identity, TLS, rate limiting, or audited authorization. Bind it only to an isolated trusted classroom LAN with a nontrivial temporary key; stop the app after demo. Never expose it publicly or send real customer records.
+
+## Listing history and corrections
+
+`GET /api/v1/mobile/listings?lister=STAFF-L01` returns that lister's confirmed mobile receipts, newest first, including buyer, fish, quantity, unit, price, seller source, and save time. MAD loads them at startup and when opening Records. The existing shared classroom key is required for both history and correction requests.
+
+`POST /api/v1/mobile/corrections` accepts a proposed change to one field on a mobile receipt. Valid fields are `quantity`, `unit_price`, `buyer_id`, and `fish_item_id`. Buyer and fish replacements must be existing catalog IDs. A successful response contains the request ID and `Pending` status.
+
+```json
+{"receipt":"CF-example","lister":"STAFF-L01","field":"quantity","replacement":"3","reason":"Recounted three tubs"}
+```
+
+The cashier's **Review → Listing corrections** window records approval or rejection. SQLite keeps the original and proposed values, reason, lister, reviewer's Windows username, timestamps, and decision. Approval updates the sale and audit record in one transaction. A changed original value or an existing payment prevents approval.

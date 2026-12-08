@@ -5,6 +5,7 @@ namespace ListLink.Desktop.Data;
 
 public sealed class TerminalDbContext(DbContextOptions<TerminalDbContext> options) : DbContext(options)
 {
+    public DbSet<Correction> Corrections => Set<Correction>();
     public DbSet<Customer> Customers => Set<Customer>();
     public DbSet<Employee> Employees => Set<Employee>();
     public DbSet<FishItem> FishItems => Set<FishItem>();

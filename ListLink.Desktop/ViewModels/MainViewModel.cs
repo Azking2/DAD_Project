@@ -101,6 +101,14 @@ public partial class MainViewModel : ViewModelBase
         OnPropertyChanged(nameof(IsCustomers));
     }
 
+    partial void OnReceiptSearchChanged(string value)
+    {
+        SelectedDetail = null;
+        PaymentReceiptText = null;
+        PaymentMessage = null;
+        CashReceivedText = "";
+    }
+
     partial void OnCashReceivedTextChanged(string value)
     {
         OnPropertyChanged(nameof(PaymentAppliedPreview));
@@ -145,9 +153,9 @@ public partial class MainViewModel : ViewModelBase
                 "Paid" => ListingFilter.Paid,
                 _ => ListingFilter.All
             };
-            var rows = await _listingService.GetListingsAsync(ListingQuery, filter);
-            Replace(Listings, rows);
             var all = await _listingService.GetListingsAsync();
+            var rows = IsListings ? await _listingService.GetListingsAsync(ListingQuery, filter) : all;
+            Replace(Listings, rows);
             GrossSales = all.Sum(x => x.Total);
             PaymentsRecorded = all.Sum(x => x.Paid);
             OutstandingCredit = all.Sum(x => x.Balance);
@@ -169,7 +177,10 @@ public partial class MainViewModel : ViewModelBase
     {
         try
         {
-            SelectedDetail = string.IsNullOrWhiteSpace(ReceiptSearch) ? null : await _listingService.FindByReceiptAsync(ReceiptSearch);
+            var query = ReceiptSearch;
+            var detail = string.IsNullOrWhiteSpace(query) ? null : await _listingService.FindByReceiptAsync(query);
+            if (query != ReceiptSearch) return;
+            SelectedDetail = detail;
             PaymentMessage = SelectedDetail is null ? "No listing found. Check the receipt number or wait for a lister sync." : null;
             CashReceivedText = "";
         }
@@ -190,7 +201,7 @@ public partial class MainViewModel : ViewModelBase
     private async Task SavePaymentAsync()
     {
         if (SelectedDetail is null) { PaymentMessage = "Search for a receipt before recording payment."; return; }
-        if (!TryMoney(CashReceivedText, out var amount) || amount <= 0) { PaymentMessage = "Enter a valid cash amount greater than zero."; return; }
+        if (!TryMoney(CashReceivedText, out var amount) || amount <= 0) { PaymentMessage = "Enter a positive amount such as 12.50 or 1,250.00."; return; }
         try
         {
             var outcome = await _paymentService.ReceivePaymentAsync(SelectedDetail.Summary.ReceiptNumber, amount, CashierId);
@@ -209,7 +220,7 @@ public partial class MainViewModel : ViewModelBase
     private async Task CollectCreditAsync()
     {
         if (SelectedCreditCustomer is null) { CreditMessage = "Select a customer with an outstanding balance."; return; }
-        if (!TryMoney(CreditCashText, out var amount) || amount <= 0) { CreditMessage = "Enter a valid cash amount greater than zero."; return; }
+        if (!TryMoney(CreditCashText, out var amount) || amount <= 0) { CreditMessage = "Enter a positive amount such as 12.50 or 1,250.00."; return; }
         var customerId = SelectedCreditCustomer.CustomerId;
         try
         {
@@ -259,8 +270,12 @@ public partial class MainViewModel : ViewModelBase
     }
 
     private static bool TryMoney(string input, out decimal value)
-        => decimal.TryParse(input, NumberStyles.Number, CultureInfo.InvariantCulture, out value)
-            || decimal.TryParse(input, NumberStyles.Number, CultureInfo.CurrentCulture, out value);
+    {
+        value = 0;
+        var text = input.Trim();
+        return System.Text.RegularExpressions.Regex.IsMatch(text, @"\A(?:[0-9]+|[0-9]{1,3}(?:,[0-9]{3})+)(?:\.[0-9]{1,2})?\z")
+            && decimal.TryParse(text, NumberStyles.AllowDecimalPoint | NumberStyles.AllowThousands, CultureInfo.InvariantCulture, out value);
+    }
 
     private static string BuildReceipt(PaymentOutcome outcome, string title)
     {

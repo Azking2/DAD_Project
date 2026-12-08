@@ -1,7 +1,9 @@
+using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
 using ListLink.Desktop.Data;
 using ListLink.Desktop.Domain;
+using ListLink.Desktop.Services;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http;
@@ -43,6 +45,32 @@ public static class MobileApiHost
                 .ToListAsync();
             return Results.Ok(rows);
         });
+        app.MapGet("/api/v1/mobile/listings", async (string lister, HttpRequest request, IDbContextFactory<TerminalDbContext> factory) =>
+        {
+            if (!Authorized(request, apiKey)) return Unauthorized(apiKey);
+            await using var db = await factory.CreateDbContextAsync();
+            var rows = await db.TransactionItems.AsNoTracking()
+                .Where(i => i.Transaction.ClientTransactionId != null && i.Transaction.ListerId == lister)
+                .OrderByDescending(i => i.Transaction.TransactionDate)
+                .Select(i => new { receipt_number = i.Transaction.ReceiptNumber, saved_at = i.Transaction.TransactionDate,
+                    buyer_id = i.Transaction.CustomerId, buyer_name = i.Transaction.Customer.Name, address = i.Transaction.Customer.Address,
+                    credit_verified = i.Transaction.Customer.CreditVerified, sale_type = i.Transaction.SaleType,
+                    fish = i.FishItem.Name, quantity = i.Quantity, unit = i.Unit, unit_price = i.UnitPrice,
+                    seller_source = i.Transaction.SellerSource, byahedor_id = i.Transaction.ByahedorId })
+                .ToListAsync();
+            return Results.Ok(rows);
+        });
+        app.MapPost("/api/v1/mobile/corrections", async (CorrectionInput input, HttpRequest request, IDbContextFactory<TerminalDbContext> factory) =>
+        {
+            if (!Authorized(request, apiKey)) return Unauthorized(apiKey);
+            await using var db = await factory.CreateDbContextAsync();
+            try
+            {
+                var row = await CorrectionService.RequestAsync(db, input);
+                return Results.Ok(new { id = row.Id, status = row.Status });
+            }
+            catch (PaymentRuleException error) { return Results.BadRequest(new { error = error.Message }); }
+        });
         app.MapPost("/api/v1/mobile/listings", async (MobileListingRequest input, HttpRequest request, IDbContextFactory<TerminalDbContext> factory) =>
         {
             if (!Authorized(request, apiKey)) return Unauthorized(apiKey);
@@ -54,15 +82,22 @@ public static class MobileApiHost
                 .SingleOrDefaultAsync(x => x.ClientTransactionId == input.ClientTransactionId);
             if (existing is not null)
             {
-                var same = existing.CustomerId == input.BuyerId.Trim()
+                // A correction edits the sale, but the original submission still owns its retry ID.
+                var approved = await db.Corrections.AsNoTracking()
+                    .Where(c => c.TransactionId == existing.Id && c.Status == "Approved")
+                    .OrderBy(c => c.ReviewedAt).ThenBy(c => c.Id).ToListAsync();
+                string Original(string field, string current) =>
+                    approved.FirstOrDefault(c => c.Field == field)?.Original ?? current;
+                var item = existing.Items.Single();
+                var same = Original("buyer_id", existing.CustomerId) == input.BuyerId.Trim()
                     && existing.ListerId == input.ListerId.Trim()
                     && existing.SaleType == input.SaleType.Trim().ToLowerInvariant()
                     && existing.SellerSource == input.SellerSource.Trim().ToLowerInvariant()
                     && string.Equals(existing.ByahedorId, input.ByahedorId?.Trim(), StringComparison.Ordinal)
-                    && existing.Items.Any(i => i.FishItemId == input.FishItemId.Trim()
-                        && i.Quantity == input.Quantity
-                        && i.Unit == input.Unit.Trim().ToLowerInvariant()
-                        && i.UnitPrice == input.UnitPrice);
+                    && Original("fish_item_id", item.FishItemId) == input.FishItemId.Trim()
+                    && Original("quantity", item.Quantity.ToString("G29", CultureInfo.InvariantCulture)) == input.Quantity.ToString("G29", CultureInfo.InvariantCulture)
+                    && item.Unit == input.Unit.Trim().ToLowerInvariant()
+                    && Original("unit_price", item.UnitPrice.ToString("G29", CultureInfo.InvariantCulture)) == input.UnitPrice.ToString("G29", CultureInfo.InvariantCulture);
                 return same ? Results.Ok(ToResponse(existing)) : Results.Conflict(new { error = "The idempotency key is already linked to different listing details." });
             }
 
@@ -111,13 +146,13 @@ public static class MobileApiHost
     {
         if (!Guid.TryParse(input.ClientTransactionId, out _)) return "client_transaction_id must be a UUID idempotency key.";
         if (string.IsNullOrWhiteSpace(input.BuyerId) || string.IsNullOrWhiteSpace(input.FishItemId) || string.IsNullOrWhiteSpace(input.ListerId)) return "Buyer, fish item, and lister are required.";
-        var type = input.SaleType.Trim().ToLowerInvariant();
+        var type = (input.SaleType ?? "").Trim().ToLowerInvariant();
         if (type is not ("wholesale" or "retail")) return "sale_type must be wholesale or retail.";
         var expectedUnit = type == "wholesale" ? "tub" : "kg";
-        if (!string.Equals(input.Unit.Trim(), expectedUnit, StringComparison.OrdinalIgnoreCase)) return $"{type} listings must use {expectedUnit}; unit conversions are not assumed.";
+        if (!string.Equals(input.Unit?.Trim(), expectedUnit, StringComparison.OrdinalIgnoreCase)) return $"{type} listings must use {expectedUnit}; unit conversions are not assumed.";
         if (input.Quantity <= 0) return "quantity must be greater than zero.";
         if (input.UnitPrice <= 0 || decimal.Round(input.UnitPrice, 2) != input.UnitPrice) return "unit_price must be greater than zero and use no more than two decimal places.";
-        var source = input.SellerSource.Trim().ToLowerInvariant();
+        var source = (input.SellerSource ?? "").Trim().ToLowerInvariant();
         if (source is not ("terminal" or "byahedor")) return "seller_source must be terminal or byahedor.";
         if (source == "byahedor" && string.IsNullOrWhiteSpace(input.ByahedorId)) return "byahedor_id is required for a byahedor source.";
         return null;

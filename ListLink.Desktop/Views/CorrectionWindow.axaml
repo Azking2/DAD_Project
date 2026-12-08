@@ -1,0 +1,26 @@
+<Window xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+  x:Class="ListLink.Desktop.Views.CorrectionWindow" Title="Listing corrections" Width="960" Height="510" WindowStartupLocation="CenterOwner">
+  <Grid Margin="16" RowDefinitions="Auto,*,Auto,Auto" RowSpacing="10">
+    <TextBlock Text="Correction requests and review history" FontWeight="Bold" FontSize="19"/>
+    <DataGrid Grid.Row="1" Name="Requests" IsReadOnly="True" AutoGenerateColumns="False">
+      <DataGrid.Columns>
+        <DataGridTextColumn Header="Receipt" Binding="{Binding Transaction.ReceiptNumber}"/>
+        <DataGridTextColumn Header="Lister" Binding="{Binding RequestedBy}"/>
+        <DataGridTextColumn Header="Requested (UTC)" Binding="{Binding RequestedAt}"/>
+        <DataGridTextColumn Header="Field" Binding="{Binding Field}"/>
+        <DataGridTextColumn Header="Original" Binding="{Binding Original}"/>
+        <DataGridTextColumn Header="Proposed" Binding="{Binding Replacement}"/>
+        <DataGridTextColumn Header="Reason" Binding="{Binding Reason}"/>
+        <DataGridTextColumn Header="Status" Binding="{Binding Status}"/>
+        <DataGridTextColumn Header="Reviewer" Binding="{Binding ReviewedBy}"/>
+        <DataGridTextColumn Header="Reviewed (UTC)" Binding="{Binding ReviewedAt}"/>
+      </DataGrid.Columns>
+    </DataGrid>
+    <StackPanel Grid.Row="2" Orientation="Horizontal" Spacing="8">
+      <TextBox Name="Key" PasswordChar="●" Width="210" PlaceholderText="Administrator key"/>
+      <Button Content="Approve change" Click="Approve"/><Button Content="Reject request" Click="Reject"/>
+      <Button Content="Refresh" Click="Refresh"/>
+    </StackPanel>
+    <TextBlock Grid.Row="3" Name="Feedback" TextWrapping="Wrap"/>
+  </Grid>
+</Window>

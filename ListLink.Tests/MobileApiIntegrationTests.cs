@@ -1,4 +1,5 @@
 using System.Net;
+using ListLink.Desktop.Services;
 using System.Net.Http.Json;
 using System.Text.Json.Serialization;
 using ListLink.Desktop.Api;
@@ -88,6 +89,18 @@ public sealed class MobileApiIntegrationTests
             using var conflict = await authorized.PostAsJsonAsync("/api/v1/mobile/listings", differentListing);
             Assert.Equal(HttpStatusCode.Conflict, conflict.StatusCode);
 
+            var historyPath = "/api/v1/mobile/listings?lister=STAFF-L01";
+            Assert.Equal(HttpStatusCode.Unauthorized, (await unauthorized.GetAsync(historyPath)).StatusCode);
+            var history = await authorized.GetFromJsonAsync<List<SavedListing>>(historyPath);
+            Assert.Contains(history!, row => row.ReceiptNumber == saved.ReceiptNumber);
+            Assert.Empty((await authorized.GetFromJsonAsync<List<SavedListing>>("/api/v1/mobile/listings?lister=other"))!);
+
+            var change = new CorrectionInput(saved.ReceiptNumber, "STAFF-L01", "quantity", "4", "Quantity checked against receipt");
+            Assert.Equal(HttpStatusCode.Unauthorized, (await unauthorized.PostAsJsonAsync("/api/v1/mobile/corrections", change)).StatusCode);
+            Assert.Equal(HttpStatusCode.BadRequest, (await authorized.PostAsJsonAsync("/api/v1/mobile/corrections", change with { Replacement = "-2" })).StatusCode);
+            Assert.Equal(HttpStatusCode.OK, (await authorized.PostAsJsonAsync("/api/v1/mobile/corrections", change)).StatusCode);
+            Assert.Equal(HttpStatusCode.OK, (await authorized.PostAsJsonAsync("/api/v1/mobile/corrections", change)).StatusCode);
+
             await using var desktopRead = new TerminalDbContext(options);
             var persisted = await desktopRead.Transactions.AsNoTracking()
                 .Include(x => x.Items)
@@ -99,6 +112,27 @@ public sealed class MobileApiIntegrationTests
             Assert.Equal(1, await desktopRead.Transactions.CountAsync(x => x.ClientTransactionId == clientId));
             Assert.Equal(3.5m, Assert.Single(persisted.Items).Quantity);
             Assert.Equal(200m, persisted.Items.Single().UnitPrice);
+            var previousAdmin = Environment.GetEnvironmentVariable("LISTLINK_ADMIN_KEY");
+            Environment.SetEnvironmentVariable("LISTLINK_ADMIN_KEY", "review-test");
+            try
+            {
+                var pending = await desktopRead.Corrections.AsNoTracking().SingleAsync();
+                Assert.Equal("3.5", pending.Original);
+                await Assert.ThrowsAsync<PaymentRuleException>(() => CorrectionService.ReviewAsync(desktopRead, pending.Id, true, "wrong"));
+                await CorrectionService.ReviewAsync(desktopRead, pending.Id, true, "review-test");
+                await Assert.ThrowsAsync<PaymentRuleException>(() => CorrectionService.ReviewAsync(desktopRead, pending.Id, false, "review-test"));
+                var approved = await desktopRead.Corrections.AsNoTracking().SingleAsync();
+                Assert.Equal("Approved", approved.Status);
+                Assert.Equal(Environment.UserName, approved.ReviewedBy);
+                Assert.NotNull(approved.ReviewedAt);
+                Assert.Equal(4m, (await desktopRead.TransactionItems.AsNoTracking().SingleAsync(i => i.TransactionId == persisted.Id)).Quantity);
+                using var afterCorrection = await authorized.PostAsJsonAsync("/api/v1/mobile/listings", listing);
+                Assert.Equal(HttpStatusCode.OK, afterCorrection.StatusCode);
+                var second = await CorrectionService.RequestAsync(desktopRead, change with { Replacement = "5" });
+                await CorrectionService.ReviewAsync(desktopRead, second.Id, false, "review-test");
+                Assert.Equal("Rejected", second.Status);
+            }
+            finally { Environment.SetEnvironmentVariable("LISTLINK_ADMIN_KEY", previousAdmin); }
         }
         finally
         {

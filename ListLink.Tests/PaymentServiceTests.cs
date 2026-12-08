@@ -14,6 +14,45 @@ public sealed class PaymentServiceTests : IAsyncLifetime
     private PaymentService _payments = null!;
     private ListingService _listings = null!;
 
+    [Fact]
+    public async Task EditedReceiptRequiresAnotherLookup()
+    {
+        var vm = new ListLink.Desktop.ViewModels.MainViewModel(_listings, _payments);
+        vm.ReceiptSearch = "R-1001";
+        await vm.SearchReceiptCommand.ExecuteAsync(null);
+        vm.ReceiptSearch = "R-1002";
+        vm.CashReceivedText = "10";
+        await vm.SavePaymentCommand.ExecuteAsync(null);
+        Assert.Null(vm.SelectedDetail);
+        Assert.Equal(0m, (await _listings.GetListingsAsync("R-1001")).Single().Paid);
+    }
+
+    [Theory]
+    [InlineData("12,50", 0)]
+    [InlineData("12.50", 12.50)]
+    [InlineData("1,250.00", 1250)]
+    public async Task CashInputUsesUnambiguousGrouping(string input, double expected)
+    {
+        var vm = new ListLink.Desktop.ViewModels.MainViewModel(_listings, _payments);
+        vm.ReceiptSearch = "R-1001";
+        await vm.SearchReceiptCommand.ExecuteAsync(null);
+        vm.CashReceivedText = input;
+        await vm.SavePaymentCommand.ExecuteAsync(null);
+        Assert.Equal((decimal)expected, (await _listings.GetListingsAsync("R-1001")).Single().Paid);
+    }
+
+    [Fact]
+    public async Task SummaryIgnoresListingFilter()
+    {
+        var vm = new ListLink.Desktop.ViewModels.MainViewModel(_listings, _payments);
+        vm.ListingQuery = "absent";
+        await vm.NavigateCommand.ExecuteAsync("1");
+        Assert.Empty(vm.Listings);
+        await vm.NavigateCommand.ExecuteAsync("4");
+        Assert.True(vm.GrossSales > 0);
+        Assert.Equal(vm.GrossSales, vm.Listings.Sum(x => x.Total));
+    }
+
     public async Task InitializeAsync()
     {
         _connection = new SqliteConnection("Data Source=:memory:");
