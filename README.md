@@ -110,7 +110,7 @@ Create a fresh self-contained Windows x64 package:
 dotnet publish ListLink.Desktop\ListLink.Desktop.csproj -c Release -r win-x64 --self-contained true -o outputs\ListLinkDAD-ClassicUI-x64
 ```
 
-The test suite currently has **7 passing tests** covering full and partial payment, overpayment/change, duplicate payment rejection, oldest-first collection, rollback after a database write failure, fresh-context persistence, and invalid inputs. The tests use a throwaway SQLite database, not the workstation demo database.
+The test suite currently has **8 passing tests**, including full and partial payment, overpayment/change, duplicate payment rejection, oldest-first collection, rollback after a database write failure, fresh-context persistence, invalid inputs, and the mobile API-to-SQLite listing flow. The tests use throwaway SQLite databases, not the workstation demo database.
 
 ## 7. Optional development API for the MAD demo
 
@@ -127,6 +127,12 @@ dotnet run --project ListLink.Desktop\ListLink.Desktop.csproj
 
 The phone uses the host computer's LAN IP address, for example `http://192.168.1.25:5097`, rather than `localhost`. Both devices need to reach each other on the same configured network. The mobile client must send `X-ListLink-Api-Key` on API calls. Windows Firewall may need a classroom-approved rule for the demo port.
 
+The MAD app is wired to this API. From the `MAD_Project` folder, run `flutter pub get`, then launch it with the PC's real IP and the same temporary key:
+
+```cmd
+flutter run --dart-define=LISTLINK_API_BASE_URL=http://192.168.1.25:5097 --dart-define=LISTLINK_API_KEY=use-a-long-temporary-demo-key --dart-define=LISTLINK_LISTER_ID=STAFF-L01
+```
+
 Endpoints:
 
 - `GET /health`
@@ -136,7 +142,7 @@ Endpoints:
 
 The POST contract includes `client_transaction_id` (UUID/idempotency key), `buyer_id`, `lister_id`, `sale_type`, `fish_item_id`, `quantity`, `unit`, `unit_price`, `seller_source`, and optional `byahedor_id`. Current rules require `retail` + `kg` or `wholesale` + `tub`; no conversion is assumed. A duplicate identical UUID returns the existing receipt; reuse of that UUID with different listing details returns a conflict. Details and a JSON example are in `docs/mobile-api-contract.md`.
 
-The current Flutter MAD app is not connected to this API yet; it needs the networking, endpoint configuration, field mapping, and retry/error handling implemented in its own repository. Confirm with the team/instructor that `lister_id`, source values, item units, and receipt rules are acceptable before treating the contract as final.
+The current Flutter MAD app loads buyers and fish from this API, maps the selected catalog IDs, and shows a receipt only after a confirmed save. A retry with identical listing details uses the same UUID. Confirm with the team/instructor that `lister_id`, source values, item units, and receipt rules are acceptable before treating the demo contract as final.
 
 **Safety boundary:** this API is a classroom bridge using plain HTTP and a shared key, without production-grade identity, TLS, or authorization. Use fictional data on a trusted isolated classroom network only. Do not expose it to the public internet, connect it to the terminal production database, or use real customer information.
 
@@ -169,7 +175,7 @@ Before changing the app:
 
 ### Copy/paste context for an AI assistant
 
-> You are helping our team modify the ListLink DAD project in this repository. Read `README.md` and the relevant files in `docs/` before editing. This is a classroom cashier-side desktop prototype related to our City Fish Landing Terminal mobile-integration capstone; it is not the terminal's production application. Current stack: C#/.NET 10, Avalonia, MVVM, EF Core 10, SQLite, xUnit. Preserve the two main workflows—receive payment for a listing and collect customer credit oldest-first—and keep balances derived from item totals minus payment records. Keep the familiar legacy desktop look based on our interview screenshots: menu bar, toolbar, left module navigation, pale-blue/gray panels, compact forms, and transaction grids. Use only fictional demo data. The reconciliation sheet has not been approved by our instructor; do not present assumptions as approved requirements. The optional mobile API is a development-only HTTP bridge documented in `docs/mobile-api-contract.md`; the Flutter MAD sample still needs client networking. Before making changes, inspect the current source and tests; make the smallest coherent change, update docs/tests as needed, and explain any assumptions or scope changes.
+> You are helping our team modify the ListLink DAD project in this repository. Read `README.md` and the relevant files in `docs/` before editing. This is a classroom cashier-side desktop prototype related to our City Fish Landing Terminal mobile-integration capstone; it is not the terminal's production application. Current stack: C#/.NET 10, Avalonia, MVVM, EF Core 10, SQLite, xUnit. Preserve the two main workflows—receive payment for a listing and collect customer credit oldest-first—and keep balances derived from item totals minus payment records. Keep the familiar legacy desktop look based on our interview screenshots: menu bar, toolbar, left module navigation, pale-blue/gray panels, compact forms, and transaction grids. Use only fictional demo data. The reconciliation sheet has not been approved by our instructor; do not present assumptions as approved requirements. The optional mobile API is a development-only HTTP bridge documented in `docs/mobile-api-contract.md` and is wired to the companion MAD app. Before making changes, inspect the current source and tests; make the smallest coherent change, update docs/tests as needed, and explain any assumptions or scope changes.
 
 ## 10. Current handoff status
 
