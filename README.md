@@ -1,1 +1,181 @@
-# DAD_Project
+# ListLink DAD — Team Handoff and Project Guide
+
+This README is the shared handoff for the ListLink Desktop Application Development (DAD) project. It captures the decisions made while building the classroom prototype so a teammate or a different AI account can understand the goal, run the app, and make changes without mistaking the prototype for the fish terminal's real software.
+
+## 1. Project context and goal
+
+Our Research Method (RM) capstone is **“Development and Evaluation of a Mobile-Integrated Transaction Management System for the City Fish Landing Terminal in Bagontaas, Valencia City, Bukidnon.”** The capstone's proposed solution is a mobile app for listers. The terminal already has its own desktop system. For the separate DAD subject, the instructor allowed us to create a desktop application related to the capstone, so our team chose to create a classroom-scale desktop cashier system that models the existing terminal process and can serve as the receiving side for a future MAD/mobile demonstration.
+
+The intended demo relationship is:
+
+- **DAD desktop:** a small, independent model of the existing terminal cashier workflow, using a local demo database.
+- **MAD mobile app:** the lister-side ListLink prototype, which may submit a fish listing to the DAD development API after the Flutter app is wired to it.
+- **RM capstone:** the research project describing and evaluating the mobile-integrated process. This DAD repository is a related subject project, not the full capstone system.
+
+The DAD app does not copy or connect to the terminal's proprietary production software/database. It models a limited workflow based on the materials our team provided. The database uses fictional demo customers and transactions.
+
+## 2. What materials informed the project
+
+The team supplied these materials during the work:
+
+- `Pagasi-an_Canarejo_Dales_Reconcilliation.pdf` — our team's draft workflow and scope reconciliation. Its instructor/adviser approval fields were blank. Treat it as **pending review**, not approved requirements.
+- `ListLink.pptx` — our team's DAD presentation/planning deck. It describes the general ListLink/mobile integration plan.
+- `ITSD81 Final Project Handout.pdf` and `ITSD81 Final Project Testing Guide.pdf` — instructor-provided DAD project/presentation and testing guidance. These are course instructions; follow them when preparing the class submission.
+- Interview screenshots of the existing terminal screens — examples include sales transactions, customer central information, collection entry, AR/customer balance summary, Sales Summary, and a Factor(a) report. They informed the look and the limited screens, but the screenshots did not explain every rule behind the actual terminal system.
+- The MAD sample repository: [Azking2/MAD_Project](https://github.com/Azking2/MAD_Project). It is a Flutter/Dart prototype with demo/in-memory behavior. Its draft listing fields informed the optional DAD bridge. The MAD repository has not been modified by this DAD work.
+
+**Important:** distinguish the instructor's instructions from the team's proposal. If a detail is unclear or unapproved, retain it as an assumption for instructor/team review; do not report that it was approved or observed as fact.
+
+## 3. What was built
+
+The desktop app is called **ListLink | Fish Landing Cashier**. It is built with Avalonia and C#/.NET 10, using MVVM, dependency injection, EF Core 10, and SQLite.
+
+### Screens and workflows
+
+- **Overview:** sales value, recorded payments, calculated outstanding credit, open listing count, and recent listings.
+- **Lister Listings:** searchable/filterable list of lister/mobile-origin sales. Item quantities, units, and prices are read-only to the cashier.
+- **Receive Payment:** find a listing by receipt number, inspect buyer/lister/item details, enter cash, apply at most the outstanding balance, show change, and leave any unpaid amount as credit. The cashier cannot change the listing's fish, quantity, or price. A receipt preview is produced after saving; thermal printing is not implemented.
+- **Customer Credit:** view buyers with open balances and collect cash across oldest unpaid listings first. Allocations share a single payment reference and are saved in one database transaction. If saving any allocation fails, all allocations roll back.
+- **Sales Summary:** totals for listings, payments, and accounts receivable, with a listing table.
+- **Customers:** read-only demo customer master, inspired by the photographed customer-central-information screen.
+
+### Familiarity-focused UI
+
+After the team's feedback that the first UI looked too modern, the app was restyled to resemble the photographed desktop system: a traditional menu bar and toolbar, left module list, pale blue/gray workspace, compact rectangular panels, and blue-striped data grids. Keep this familiar desktop visual direction when updating it unless the team asks for a different design.
+
+### Persistence and architecture
+
+- SQLite file: `%LOCALAPPDATA%\ListLinkDAD\listlink.db` by default.
+- `LISTLINK_DB_PATH` can override the database filename.
+- EF Core migration is applied on startup; fictional demo data is inserted for an empty database.
+- Sale totals and balances are calculated from transaction-item and payment rows. A stored balance is not maintained separately.
+- Key entities: `Customer`, `Employee`, `FishItem`, `SaleTransaction`, `TransactionItem`, `PaymentRecord`.
+- UI code is in `ListLink.Desktop/Views` and `ViewModels`; business rules are in `Services`; entities/schema/startup/migrations are in `Domain` and `Data`; the opt-in API is in `Api`.
+
+## 4. Build status and where to find things
+
+The current, visually checked self-contained Windows x64 build was published locally to:
+
+`outputs/ListLinkDAD-ClassicUI-x64/`
+
+The `outputs/` directory is generated locally and is intentionally excluded from the GitHub source commit. Teammates can create the current build by following the publish command in Section 6, then run `ListLink.Desktop.exe` from that output folder. Keep the folder's contents together; the executable depends on the bundled runtime and libraries. Do not use an older local `outputs/ListLinkDAD-*` folder if you need the latest UI revision.
+
+Useful project files:
+
+- `ListLinkDAD.sln` — solution.
+- `ListLink.Desktop/` — desktop application source.
+- `ListLink.Tests/` — xUnit tests.
+- `ListLink.Desktop/Data/Migrations/` — initial EF Core migration and model snapshot.
+- `docs/scope-reconciliation-draft.md` — what was retained, changed, deferred, and still needs instructor confirmation.
+- `docs/acceptance-scenarios.md` — acceptance scenarios and verification record.
+- `docs/mobile-api-contract.md` — mobile bridge API fields, endpoints, constraints, and safety boundary.
+- `docs/er-diagram.md` — entity relationship diagram and balance calculations.
+
+## 5. Run the published app from Command Prompt
+
+Copy the whole `outputs\ListLinkDAD-ClassicUI-x64` folder to the demo PC, open **Command Prompt**, then run:
+
+```cmd
+cd /d "C:\path\to\ListLinkDAD-ClassicUI-x64"
+ListLink.Desktop.exe
+```
+
+After running the publish command from the project root, enter the generated output folder (adjust the path if you cloned the repo elsewhere):
+
+```cmd
+cd /d "C:\path\to\DAD_Project\outputs\ListLinkDAD-ClassicUI-x64"
+ListLink.Desktop.exe
+```
+
+On first start the app creates the local database and loads fictional demo rows. Each Windows user has a separate database in their LocalAppData folder. It is not connected to the fish terminal's live database.
+
+## 6. Development, tests, and republishing
+
+A development machine needs the .NET 10 SDK. From Command Prompt at the project root:
+
+```cmd
+dotnet restore ListLinkDAD.sln
+dotnet run --project ListLink.Desktop\ListLink.Desktop.csproj
+```
+
+Run the automated tests:
+
+```cmd
+dotnet test ListLink.Tests\ListLink.Tests.csproj
+```
+
+Create a fresh self-contained Windows x64 package:
+
+```cmd
+dotnet publish ListLink.Desktop\ListLink.Desktop.csproj -c Release -r win-x64 --self-contained true -o outputs\ListLinkDAD-ClassicUI-x64
+```
+
+The test suite currently has **7 passing tests** covering full and partial payment, overpayment/change, duplicate payment rejection, oldest-first collection, rollback after a database write failure, fresh-context persistence, and invalid inputs. The tests use a throwaway SQLite database, not the workstation demo database.
+
+## 7. Optional development API for the MAD demo
+
+The desktop API is **off by default**. When enabled, it writes accepted mobile listings to the same SQLite file the desktop uses, so the cashier listing queue can display them.
+
+From a Windows Command Prompt, set environment values in that command window before starting the development app:
+
+```cmd
+set LISTLINK_ENABLE_MOBILE_API=true
+set LISTLINK_MOBILE_API_KEY=use-a-long-temporary-demo-key
+set LISTLINK_API_URL=http://0.0.0.0:5097
+dotnet run --project ListLink.Desktop\ListLink.Desktop.csproj
+```
+
+The phone uses the host computer's LAN IP address, for example `http://192.168.1.25:5097`, rather than `localhost`. Both devices need to reach each other on the same configured network. The mobile client must send `X-ListLink-Api-Key` on API calls. Windows Firewall may need a classroom-approved rule for the demo port.
+
+Endpoints:
+
+- `GET /health`
+- `GET /api/v1/mobile/buyers?query=...`
+- `GET /api/v1/mobile/fish-items`
+- `POST /api/v1/mobile/listings`
+
+The POST contract includes `client_transaction_id` (UUID/idempotency key), `buyer_id`, `lister_id`, `sale_type`, `fish_item_id`, `quantity`, `unit`, `unit_price`, `seller_source`, and optional `byahedor_id`. Current rules require `retail` + `kg` or `wholesale` + `tub`; no conversion is assumed. A duplicate identical UUID returns the existing receipt; reuse of that UUID with different listing details returns a conflict. Details and a JSON example are in `docs/mobile-api-contract.md`.
+
+The current Flutter MAD app is not connected to this API yet; it needs the networking, endpoint configuration, field mapping, and retry/error handling implemented in its own repository. Confirm with the team/instructor that `lister_id`, source values, item units, and receipt rules are acceptable before treating the contract as final.
+
+**Safety boundary:** this API is a classroom bridge using plain HTTP and a shared key, without production-grade identity, TLS, or authorization. Use fictional data on a trusted isolated classroom network only. Do not expose it to the public internet, connect it to the terminal production database, or use real customer information.
+
+## 8. Scope boundaries and open decisions
+
+The project intentionally focuses on two cashier workflows: **receive payment by listing** and **collect existing buyer credit**. It does not claim to rebuild the whole terminal system.
+
+Not implemented because the materials did not establish reliable rules for them:
+
+- Factora calculations: commissions, ticket/labor/hakot deductions, parking, ice, cash-out, and other expenses.
+- Inventory/stock/container tracking and production tub conversions.
+- Thermal printer integration and the exact terminal receipt format.
+- Production customer credit policy, account permissions, authentication, and audit controls.
+- Production database/API connectivity, real migration of terminal records, or deployment to the terminal network.
+
+The reconciliation document is explicitly a draft because its approval section was blank. The optional local mobile API is an extension requested for the class demonstration, even though the draft listed production API integration as deferred. Keep this distinction clear in presentations and future AI requests. See `docs/scope-reconciliation-draft.md`.
+
+## 9. Suggested workflow for teammates and another AI
+
+Before changing the app:
+
+1. Read this README and the relevant `docs/` file.
+2. Inspect the current code and tests rather than assuming this handoff describes every later edit.
+3. Preserve the two cashier workflows and the calculated-balance model unless the team/instructor changes the approved scope.
+4. Keep the terminal-style desktop appearance (menu bar, toolbar, left modules, pale blue/gray panels, dense grids) unless asked to redesign it.
+5. Do not invent terminal rules from blurry screenshots. Call assumptions out and ask the team to confirm them.
+6. Keep the demo data fictional and the development API isolated. Never connect this prototype to production records or claim it is production-ready.
+7. Add or update tests when changing business rules, then run `dotnet test ListLink.Tests\ListLink.Tests.csproj`. If a workflow or payload changes, update the corresponding acceptance/API documentation too.
+8. After changing the UI, build and inspect the affected screens. After changes for presentation, republish the self-contained `win-x64` app and verify that the output folder matches the source.
+
+### Copy/paste context for an AI assistant
+
+> You are helping our team modify the ListLink DAD project in this repository. Read `README.md` and the relevant files in `docs/` before editing. This is a classroom cashier-side desktop prototype related to our City Fish Landing Terminal mobile-integration capstone; it is not the terminal's production application. Current stack: C#/.NET 10, Avalonia, MVVM, EF Core 10, SQLite, xUnit. Preserve the two main workflows—receive payment for a listing and collect customer credit oldest-first—and keep balances derived from item totals minus payment records. Keep the familiar legacy desktop look based on our interview screenshots: menu bar, toolbar, left module navigation, pale-blue/gray panels, compact forms, and transaction grids. Use only fictional demo data. The reconciliation sheet has not been approved by our instructor; do not present assumptions as approved requirements. The optional mobile API is a development-only HTTP bridge documented in `docs/mobile-api-contract.md`; the Flutter MAD sample still needs client networking. Before making changes, inspect the current source and tests; make the smallest coherent change, update docs/tests as needed, and explain any assumptions or scope changes.
+
+## 10. Current handoff status
+
+- Classic-style UI revision: built and visually checked on the development workstation.
+- Windows x64 self-contained publish: present under `outputs/ListLinkDAD-ClassicUI-x64/`.
+- Automated tests: 7 passed at last verification.
+- Mobile phone-to-desktop end-to-end test: still needs the team to wire the Flutter client, configure a reachable LAN endpoint, and test it on the presentation network.
+- Clean Windows profile/restart check: still recommended before the final class demo.
+- Instructor review of the draft reconciliation and uncertain business rules: still pending.

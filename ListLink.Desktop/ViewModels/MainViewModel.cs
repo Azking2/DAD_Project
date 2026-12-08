@@ -1,0 +1,276 @@
+using System.Collections.ObjectModel;
+using System.Globalization;
+using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
+using ListLink.Desktop.Domain;
+using ListLink.Desktop.Services;
+
+namespace ListLink.Desktop.ViewModels;
+
+public sealed record CreditCustomerRow(string CustomerId, string CustomerName, int OpenListings,
+    decimal TotalOwed, bool CreditVerified, string Address);
+
+public partial class MainViewModel : ViewModelBase
+{
+    private readonly ListingService _listingService;
+    private readonly PaymentService _paymentService;
+    private const string CashierId = "STAFF-C01";
+
+    public MainViewModel(ListingService listingService, PaymentService paymentService)
+    {
+        _listingService = listingService;
+        _paymentService = paymentService;
+    }
+
+    public ObservableCollection<ListingRow> Listings { get; } = [];
+    public ObservableCollection<ListingItemRow> DetailItems { get; } = [];
+    public ObservableCollection<PaymentRow> DetailPayments { get; } = [];
+    public ObservableCollection<CreditCustomerRow> CreditCustomers { get; } = [];
+    public ObservableCollection<ListingRow> CreditListings { get; } = [];
+    public ObservableCollection<Customer> Customers { get; } = [];
+    public ObservableCollection<string> FilterChoices { get; } = ["All", "Awaiting payment", "On credit", "Paid"];
+
+    [ObservableProperty] private int selectedPage;
+    [ObservableProperty] private string pageTitle = "Overview";
+    [ObservableProperty] private string statusMessage = "Demo workspace is ready. Sample data is fictional.";
+    [ObservableProperty] private string listingQuery = "";
+    [ObservableProperty] private string listingFilterChoice = "All";
+    [ObservableProperty] private ListingRow? selectedListing;
+    [ObservableProperty] private string receiptSearch = "";
+    [ObservableProperty] private string? paymentMessage;
+    [ObservableProperty] private string cashReceivedText = "";
+    [ObservableProperty] private ListingDetail? selectedDetail;
+    [ObservableProperty] private string customerCreditQuery = "";
+    [ObservableProperty] private CreditCustomerRow? selectedCreditCustomer;
+    [ObservableProperty] private string creditCashText = "";
+    [ObservableProperty] private string? creditMessage;
+    [ObservableProperty] private string customerQuery = "";
+    [ObservableProperty] private string? paymentReceiptText;
+    [ObservableProperty] private decimal grossSales;
+    [ObservableProperty] private decimal paymentsRecorded;
+    [ObservableProperty] private decimal outstandingCredit;
+    [ObservableProperty] private int openListingsCount;
+    [ObservableProperty] private int activeBuyersCount;
+    [ObservableProperty] private string mobileApiLabel = "Mobile API: disabled";
+
+    public bool IsDashboard => SelectedPage == 0;
+    public bool IsListings => SelectedPage == 1;
+    public bool IsReceivePayment => SelectedPage == 2;
+    public bool IsCustomerCredit => SelectedPage == 3;
+    public bool IsSalesSummary => SelectedPage == 4;
+    public bool IsCustomers => SelectedPage == 5;
+
+    public decimal PaymentAppliedPreview => TryMoney(CashReceivedText, out var amount) && SelectedDetail is not null
+        ? Math.Min(amount, SelectedDetail.Summary.Balance) : 0;
+    public decimal PaymentChangePreview => TryMoney(CashReceivedText, out var amount) && SelectedDetail is not null
+        ? Math.Max(0, amount - SelectedDetail.Summary.Balance) : 0;
+    public decimal PaymentCreditPreview => SelectedDetail is null ? 0 : Math.Max(0, SelectedDetail.Summary.Balance - PaymentAppliedPreview);
+    public decimal CreditChangePreview => TryMoney(CreditCashText, out var amount) && SelectedCreditCustomer is not null
+        ? Math.Max(0, amount - SelectedCreditCustomer.TotalOwed) : 0;
+    public decimal CreditAppliedPreview => TryMoney(CreditCashText, out var amount) && SelectedCreditCustomer is not null
+        ? Math.Min(amount, SelectedCreditCustomer.TotalOwed) : 0;
+    public string Currency(decimal value) => $"₱{value:N2}";
+
+    public async Task InitializeAsync()
+    {
+        MobileApiLabel = string.Equals(Environment.GetEnvironmentVariable("LISTLINK_ENABLE_MOBILE_API"), "true", StringComparison.OrdinalIgnoreCase)
+            ? "Mobile API: development endpoint enabled" : "Mobile API: disabled";
+        await RefreshAllAsync();
+    }
+
+    [RelayCommand]
+    private async Task NavigateAsync(string? page)
+    {
+        if (!int.TryParse(page, out var index)) return;
+        SelectedPage = Math.Clamp(index, 0, 5);
+        PageTitle = SelectedPage switch
+        {
+            0 => "Overview", 1 => "Lister listings", 2 => "Receive payment", 3 => "Customer credit",
+            4 => "Sales summary", _ => "Customer records"
+        };
+        await RefreshAllAsync();
+    }
+
+    partial void OnSelectedPageChanged(int value)
+    {
+        OnPropertyChanged(nameof(IsDashboard));
+        OnPropertyChanged(nameof(IsListings));
+        OnPropertyChanged(nameof(IsReceivePayment));
+        OnPropertyChanged(nameof(IsCustomerCredit));
+        OnPropertyChanged(nameof(IsSalesSummary));
+        OnPropertyChanged(nameof(IsCustomers));
+    }
+
+    partial void OnCashReceivedTextChanged(string value)
+    {
+        OnPropertyChanged(nameof(PaymentAppliedPreview));
+        OnPropertyChanged(nameof(PaymentChangePreview));
+        OnPropertyChanged(nameof(PaymentCreditPreview));
+    }
+
+    partial void OnCreditCashTextChanged(string value)
+    {
+        OnPropertyChanged(nameof(CreditChangePreview));
+        OnPropertyChanged(nameof(CreditAppliedPreview));
+    }
+
+    partial void OnSelectedDetailChanged(ListingDetail? value)
+    {
+        OnPropertyChanged(nameof(PaymentAppliedPreview));
+        OnPropertyChanged(nameof(PaymentChangePreview));
+        OnPropertyChanged(nameof(PaymentCreditPreview));
+        DetailItems.Clear();
+        DetailPayments.Clear();
+        if (value is null) return;
+        foreach (var item in value.Items) DetailItems.Add(item);
+        foreach (var payment in value.Payments) DetailPayments.Add(payment);
+    }
+
+    partial void OnSelectedCreditCustomerChanged(CreditCustomerRow? value)
+    {
+        OnPropertyChanged(nameof(CreditChangePreview));
+        OnPropertyChanged(nameof(CreditAppliedPreview));
+        _ = LoadCreditListingsAsync();
+    }
+
+    [RelayCommand]
+    private async Task RefreshAllAsync()
+    {
+        try
+        {
+            var filter = ListingFilterChoice switch
+            {
+                "Awaiting payment" => ListingFilter.Awaiting,
+                "On credit" => ListingFilter.OnCredit,
+                "Paid" => ListingFilter.Paid,
+                _ => ListingFilter.All
+            };
+            var rows = await _listingService.GetListingsAsync(ListingQuery, filter);
+            Replace(Listings, rows);
+            var all = await _listingService.GetListingsAsync();
+            GrossSales = all.Sum(x => x.Total);
+            PaymentsRecorded = all.Sum(x => x.Paid);
+            OutstandingCredit = all.Sum(x => x.Balance);
+            OpenListingsCount = all.Count(x => x.Balance > 0);
+            var buyers = await _listingService.GetCustomersAsync();
+            ActiveBuyersCount = buyers.Count;
+            Replace(Customers, buyers);
+            await LoadCreditCustomersAsync(all, buyers);
+            StatusMessage = $"Refreshed {DateTime.Now:t}. {all.Count} demo listings loaded from the local database.";
+        }
+        catch (Exception ex)
+        {
+            StatusMessage = $"Could not load the local database: {ex.Message}";
+        }
+    }
+
+    [RelayCommand]
+    private async Task SearchReceiptAsync()
+    {
+        try
+        {
+            SelectedDetail = string.IsNullOrWhiteSpace(ReceiptSearch) ? null : await _listingService.FindByReceiptAsync(ReceiptSearch);
+            PaymentMessage = SelectedDetail is null ? "No listing found. Check the receipt number or wait for a lister sync." : null;
+            CashReceivedText = "";
+        }
+        catch (Exception ex) { PaymentMessage = $"Could not read the listing: {ex.Message}"; }
+    }
+
+    [RelayCommand]
+    private async Task OpenSelectedForPaymentAsync()
+    {
+        if (SelectedListing is null) return;
+        SelectedPage = 2;
+        PageTitle = "Receive payment";
+        ReceiptSearch = SelectedListing.ReceiptNumber;
+        await SearchReceiptAsync();
+    }
+
+    [RelayCommand]
+    private async Task SavePaymentAsync()
+    {
+        if (SelectedDetail is null) { PaymentMessage = "Search for a receipt before recording payment."; return; }
+        if (!TryMoney(CashReceivedText, out var amount) || amount <= 0) { PaymentMessage = "Enter a valid cash amount greater than zero."; return; }
+        try
+        {
+            var outcome = await _paymentService.ReceivePaymentAsync(SelectedDetail.Summary.ReceiptNumber, amount, CashierId);
+            PaymentReceiptText = BuildReceipt(outcome, "LISTING PAYMENT");
+            PaymentMessage = $"Saved {Currency(outcome.AmountApplied)} against {outcome.ReceiptNumber}.";
+            await SearchReceiptAsync();
+            await RefreshAllAsync();
+        }
+        catch (Exception ex) { PaymentMessage = ex.Message; }
+    }
+
+    [RelayCommand]
+    private async Task RefreshCreditAsync() => await RefreshAllAsync();
+
+    [RelayCommand]
+    private async Task CollectCreditAsync()
+    {
+        if (SelectedCreditCustomer is null) { CreditMessage = "Select a customer with an outstanding balance."; return; }
+        if (!TryMoney(CreditCashText, out var amount) || amount <= 0) { CreditMessage = "Enter a valid cash amount greater than zero."; return; }
+        var customerId = SelectedCreditCustomer.CustomerId;
+        try
+        {
+            var outcome = await _paymentService.CollectCreditAsync(customerId, amount, CashierId);
+            PaymentReceiptText = BuildReceipt(outcome, "CUSTOMER CREDIT COLLECTION");
+            CreditMessage = $"Saved {Currency(outcome.AmountApplied)} across {outcome.Allocations.Count} listing(s). Ref {outcome.PaymentReference}.";
+            CreditCashText = "";
+            await RefreshAllAsync();
+            SelectedCreditCustomer = CreditCustomers.FirstOrDefault(x => x.CustomerId == customerId);
+            await LoadCreditListingsAsync();
+        }
+        catch (Exception ex) { CreditMessage = ex.Message; }
+    }
+
+    [RelayCommand]
+    private async Task SearchCustomersAsync()
+    {
+        try { Replace(Customers, await _listingService.GetCustomersAsync(CustomerQuery)); }
+        catch (Exception ex) { StatusMessage = ex.Message; }
+    }
+
+    private async Task LoadCreditCustomersAsync(IReadOnlyList<ListingRow> listings, IReadOnlyList<Customer> customers)
+    {
+        var rows = listings.Where(x => x.Balance > 0).GroupBy(x => x.BuyerId)
+            .Select(group =>
+            {
+                var customer = customers.FirstOrDefault(c => c.Id == group.Key);
+                return new CreditCustomerRow(group.Key, customer?.Name ?? group.First().BuyerName, group.Count(), group.Sum(x => x.Balance), customer?.CreditVerified ?? false, customer?.Address ?? "");
+            }).Where(c => string.IsNullOrWhiteSpace(CustomerCreditQuery)
+                || c.CustomerName.Contains(CustomerCreditQuery, StringComparison.OrdinalIgnoreCase)
+                || c.CustomerId.Contains(CustomerCreditQuery, StringComparison.OrdinalIgnoreCase))
+            .OrderByDescending(x => x.TotalOwed).ToList();
+        var oldSelection = SelectedCreditCustomer?.CustomerId;
+        Replace(CreditCustomers, rows);
+        SelectedCreditCustomer = rows.FirstOrDefault(x => x.CustomerId == oldSelection) ?? rows.FirstOrDefault();
+    }
+
+    private async Task LoadCreditListingsAsync()
+    {
+        try
+        {
+            if (SelectedCreditCustomer is null) { CreditListings.Clear(); return; }
+            var rows = await _listingService.GetListingsAsync();
+            Replace(CreditListings, rows.Where(x => x.BuyerId == SelectedCreditCustomer.CustomerId && x.Balance > 0).OrderBy(x => x.TransactionDate));
+        }
+        catch (Exception ex) { CreditMessage = ex.Message; }
+    }
+
+    private static bool TryMoney(string input, out decimal value)
+        => decimal.TryParse(input, NumberStyles.Number, CultureInfo.InvariantCulture, out value)
+            || decimal.TryParse(input, NumberStyles.Number, CultureInfo.CurrentCulture, out value);
+
+    private static string BuildReceipt(PaymentOutcome outcome, string title)
+    {
+        var lines = string.Join(Environment.NewLine, outcome.Allocations.Select(x => $"{x.ReceiptNumber,-24} {x.AmountApplied,12:N2}  due {x.RemainingBalance:N2}"));
+        return $"CITY FISH LANDING TERMINAL{Environment.NewLine}{title}{Environment.NewLine}Customer: {outcome.BuyerName}{Environment.NewLine}Reference: {outcome.PaymentReference}{Environment.NewLine}{Environment.NewLine}{lines}{Environment.NewLine}{Environment.NewLine}Cash received:  ₱{outcome.AmountReceived:N2}{Environment.NewLine}Applied:        ₱{outcome.AmountApplied:N2}{Environment.NewLine}Change:         ₱{outcome.Change:N2}{Environment.NewLine}Balance after:  ₱{outcome.RemainingBalance:N2}{Environment.NewLine}{Environment.NewLine}DEMO RECEIPT • NOT VALID FOR TERMINAL OPERATIONS";
+    }
+
+    private static void Replace<T>(ObservableCollection<T> destination, IEnumerable<T> items)
+    {
+        destination.Clear();
+        foreach (var item in items) destination.Add(item);
+    }
+}

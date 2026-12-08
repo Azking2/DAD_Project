@@ -1,0 +1,18 @@
+# Build output
+**/bin/
+**/obj/
+.vs/
+.vscode/
+
+# Local release packages and scratch/downloads
+outputs/
+work/
+
+# Local SQLite databases and journals
+*.db
+*.db-shm
+*.db-wal
+
+# IDE and OS files
+.DS_Store
+Thumbs.db
