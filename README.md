@@ -37,7 +37,7 @@ The desktop app is called **ListLink | Fish Landing Cashier**. It is built with 
 - **Receive Payment:** find a listing by receipt number, inspect buyer/lister/item details, enter cash, apply at most the outstanding balance, show change, and leave any unpaid amount as credit. The cashier cannot change the listing's fish, quantity, or price. After saving, the cashier can preview the receipt and open the Windows system print dialog.
 - **Customer Credit:** view buyers with open balances and collect cash across oldest unpaid listings first. Allocations share a single payment reference and are saved in one database transaction. If saving any allocation fails, all allocations roll back.
 - **Sales Summary:** totals for listings, payments, and accounts receivable, with a listing table.
-- **Customers:** read-only demo customer master, inspired by the photographed customer-central-information screen.
+- **Customers:** add and edit the demo buyer master. DAD assigns stable buyer IDs; the cashier maintains the customer/business name, address/locality, contact number, and staff-verified credit eligibility. Current balances remain calculated from saved listings and payments, not manually editable.
 
 ### Familiarity-focused UI
 

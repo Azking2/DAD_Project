@@ -1,0 +1,20 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        x:Class="ListLink.Desktop.Views.ReceivePaymentConfirmationWindow"
+        Title="Confirm payment selection" Width="500" Height="280" MinWidth="440" MinHeight="260"
+        CanResize="False" WindowStartupLocation="CenterOwner" Background="#EAF2F9"
+        FontFamily="Segoe UI" FontSize="12">
+  <Border Margin="16" Padding="18" Background="#F7FAFD" BorderBrush="#91ABC2" BorderThickness="1" CornerRadius="2">
+    <Grid RowDefinitions="Auto,*,Auto" RowSpacing="14">
+      <TextBlock Text="Confirm selected listing" FontSize="19" FontWeight="Bold" Foreground="#183B5B"/>
+      <StackPanel Grid.Row="1" Spacing="8" VerticalAlignment="Center">
+        <TextBlock x:Name="ListingText" TextWrapping="Wrap" FontSize="14" FontWeight="SemiBold" Foreground="#243B4F"/>
+        <TextBlock Text="This opens the payment form only. No payment is recorded until you enter the cash received and choose Save." TextWrapping="Wrap" Foreground="#465D70"/>
+      </StackPanel>
+      <StackPanel Grid.Row="2" Orientation="Horizontal" HorizontalAlignment="Right" Spacing="9">
+        <Button Content="No, go back" MinWidth="100" Click="OnCancel"/>
+        <Button Content="Yes, continue" MinWidth="110" Background="#D5E8F7" Click="OnConfirm"/>
+      </StackPanel>
+    </Grid>
+  </Border>
+</Window>

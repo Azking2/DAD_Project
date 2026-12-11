@@ -23,12 +23,16 @@ public partial class MainViewModel : ViewModelBase
     }
 
     public ObservableCollection<ListingRow> Listings { get; } = [];
+    public ObservableCollection<ListingRow> RecentListings { get; } = [];
+    public ObservableCollection<ListingRow> AwaitingPaymentListings { get; } = [];
     public ObservableCollection<ListingItemRow> DetailItems { get; } = [];
     public ObservableCollection<PaymentRow> DetailPayments { get; } = [];
     public ObservableCollection<CreditCustomerRow> CreditCustomers { get; } = [];
     public ObservableCollection<ListingRow> CreditListings { get; } = [];
     public ObservableCollection<Customer> Customers { get; } = [];
     public ObservableCollection<string> FilterChoices { get; } = ["All", "Awaiting payment", "On credit", "Paid"];
+    public ObservableCollection<string> RecentDateChoices { get; } = ["Today", "Last 7 days", "Last 30 days", "Specific date", "All dates"];
+    public ObservableCollection<string> PaymentListingFilterChoices { get; } = ["All unpaid", "Awaiting payment", "On credit"];
 
     [ObservableProperty] private int selectedPage;
     [ObservableProperty] private string pageTitle = "Overview";
@@ -36,6 +40,14 @@ public partial class MainViewModel : ViewModelBase
     [ObservableProperty] private string listingQuery = "";
     [ObservableProperty] private string listingFilterChoice = "All";
     [ObservableProperty] private ListingRow? selectedListing;
+    [ObservableProperty] private ListingRow? selectedDashboardListing;
+    [ObservableProperty] private ListingDetail? dashboardListingDetail;
+    [ObservableProperty] private string recentDateChoice = "Today";
+    [ObservableProperty] private DateTimeOffset? recentSpecificDate = DateTimeOffset.Now.Date;
+    [ObservableProperty] private bool showRecentSpecificDate;
+    [ObservableProperty] private ListingRow? selectedPaymentListing;
+    [ObservableProperty] private string paymentListingQuery = "";
+    [ObservableProperty] private string paymentListingFilterChoice = "All unpaid";
     [ObservableProperty] private string receiptSearch = "";
     [ObservableProperty] private string? paymentMessage;
     [ObservableProperty] private string cashReceivedText = "";
@@ -45,6 +57,7 @@ public partial class MainViewModel : ViewModelBase
     [ObservableProperty] private string creditCashText = "";
     [ObservableProperty] private string? creditMessage;
     [ObservableProperty] private string customerQuery = "";
+    [ObservableProperty] private Customer? selectedCustomer;
     [ObservableProperty] private string? paymentReceiptText;
     [ObservableProperty] private decimal grossSales;
     [ObservableProperty] private decimal paymentsRecorded;
@@ -59,6 +72,11 @@ public partial class MainViewModel : ViewModelBase
     public bool IsCustomerCredit => SelectedPage == 3;
     public bool IsSalesSummary => SelectedPage == 4;
     public bool IsCustomers => SelectedPage == 5;
+    public bool CanEditSelectedCustomer => SelectedCustomer is not null;
+    public bool CanReceivePaymentFromSelection => (IsDashboard ? SelectedDashboardListing : SelectedListing)?.Balance > 0;
+    private IReadOnlyList<ListingRow> _allListingRows = [];
+    private int _dashboardDetailLoadVersion;
+    private int _paymentDetailLoadVersion;
 
     public decimal PaymentAppliedPreview => TryMoney(CashReceivedText, out var amount) && SelectedDetail is not null
         ? Math.Min(amount, SelectedDetail.Summary.Balance) : 0;
@@ -99,6 +117,46 @@ public partial class MainViewModel : ViewModelBase
         OnPropertyChanged(nameof(IsCustomerCredit));
         OnPropertyChanged(nameof(IsSalesSummary));
         OnPropertyChanged(nameof(IsCustomers));
+        OnPropertyChanged(nameof(CanReceivePaymentFromSelection));
+    }
+
+    partial void OnSelectedListingChanged(ListingRow? value)
+        => OnPropertyChanged(nameof(CanReceivePaymentFromSelection));
+
+    partial void OnSelectedCustomerChanged(Customer? value)
+        => OnPropertyChanged(nameof(CanEditSelectedCustomer));
+
+    partial void OnSelectedDashboardListingChanged(ListingRow? value)
+    {
+        OnPropertyChanged(nameof(CanReceivePaymentFromSelection));
+        _ = LoadDashboardListingDetailAsync(value);
+    }
+
+    partial void OnRecentDateChoiceChanged(string value)
+    {
+        ShowRecentSpecificDate = value == "Specific date";
+        ApplyRecentListingFilter();
+    }
+
+    partial void OnRecentSpecificDateChanged(DateTimeOffset? value)
+        => ApplyRecentListingFilter();
+
+    partial void OnPaymentListingQueryChanged(string value)
+        => ApplyAwaitingPaymentFilter();
+
+    partial void OnPaymentListingFilterChoiceChanged(string value)
+        => ApplyAwaitingPaymentFilter();
+
+    partial void OnSelectedPaymentListingChanged(ListingRow? value)
+    {
+        if (value is not null)
+        {
+            _ = LoadPaymentListingDetailAsync(value);
+            return;
+        }
+        _paymentDetailLoadVersion++;
+        SelectedDetail = null;
+        CashReceivedText = "";
     }
 
     partial void OnReceiptSearchChanged(string value)
@@ -154,8 +212,11 @@ public partial class MainViewModel : ViewModelBase
                 _ => ListingFilter.All
             };
             var all = await _listingService.GetListingsAsync();
+            _allListingRows = all;
             var rows = IsListings ? await _listingService.GetListingsAsync(ListingQuery, filter) : all;
             Replace(Listings, rows);
+            ApplyRecentListingFilter();
+            ApplyAwaitingPaymentFilter();
             GrossSales = all.Sum(x => x.Total);
             PaymentsRecorded = all.Sum(x => x.Paid);
             OutstandingCredit = all.Sum(x => x.Balance);
@@ -190,17 +251,20 @@ public partial class MainViewModel : ViewModelBase
     [RelayCommand]
     private async Task OpenSelectedForPaymentAsync()
     {
-        if (SelectedListing is null) return;
+        var selected = IsDashboard ? SelectedDashboardListing : SelectedListing;
+        if (selected is null || selected.Balance <= 0) return;
         SelectedPage = 2;
         PageTitle = "Receive payment";
-        ReceiptSearch = SelectedListing.ReceiptNumber;
-        await SearchReceiptAsync();
+        PaymentListingFilterChoice = "All unpaid";
+        ApplyAwaitingPaymentFilter();
+        SelectedPaymentListing = AwaitingPaymentListings.FirstOrDefault(x => x.ReceiptNumber == selected.ReceiptNumber);
+        if (SelectedPaymentListing is null) await LoadPaymentListingDetailAsync(selected);
     }
 
     [RelayCommand]
     private async Task SavePaymentAsync()
     {
-        if (SelectedDetail is null) { PaymentMessage = "Search for a receipt before recording payment."; return; }
+        if (SelectedDetail is null) { PaymentMessage = "Select an unpaid listing before recording payment."; return; }
         if (!TryMoney(CashReceivedText, out var amount) || amount <= 0) { PaymentMessage = "Enter a positive amount such as 12.50 or 1,250.00."; return; }
         try
         {
@@ -238,8 +302,88 @@ public partial class MainViewModel : ViewModelBase
     [RelayCommand]
     private async Task SearchCustomersAsync()
     {
-        try { Replace(Customers, await _listingService.GetCustomersAsync(CustomerQuery)); }
+        try
+        {
+            var oldId = SelectedCustomer?.Id;
+            Replace(Customers, await _listingService.GetCustomersAsync(CustomerQuery));
+            SelectedCustomer = Customers.FirstOrDefault(x => x.Id == oldId) ?? Customers.FirstOrDefault();
+        }
         catch (Exception ex) { StatusMessage = ex.Message; }
+    }
+
+    private async Task LoadDashboardListingDetailAsync(ListingRow? row)
+    {
+        var version = ++_dashboardDetailLoadVersion;
+        if (row is null) { DashboardListingDetail = null; return; }
+        try
+        {
+            var detail = await _listingService.FindByReceiptAsync(row.ReceiptNumber);
+            if (version == _dashboardDetailLoadVersion && SelectedDashboardListing?.ReceiptNumber == row.ReceiptNumber)
+                DashboardListingDetail = detail;
+        }
+        catch (Exception ex)
+        {
+            if (version == _dashboardDetailLoadVersion) StatusMessage = $"Could not load listing details: {ex.Message}";
+        }
+    }
+
+    private async Task LoadPaymentListingDetailAsync(ListingRow row)
+    {
+        var version = ++_paymentDetailLoadVersion;
+        ReceiptSearch = row.ReceiptNumber;
+        try
+        {
+            var detail = await _listingService.FindByReceiptAsync(row.ReceiptNumber);
+            if (version == _paymentDetailLoadVersion && SelectedPaymentListing?.ReceiptNumber == row.ReceiptNumber)
+            {
+                SelectedDetail = detail;
+                PaymentMessage = detail is null ? "This listing is no longer available." : null;
+                CashReceivedText = "";
+            }
+        }
+        catch (Exception ex)
+        {
+            if (version == _paymentDetailLoadVersion) PaymentMessage = $"Could not read the listing: {ex.Message}";
+        }
+    }
+
+    private void ApplyRecentListingFilter()
+    {
+        var today = DateTime.Today;
+        IEnumerable<ListingRow> rows = _allListingRows;
+        rows = RecentDateChoice switch
+        {
+            "Today" => rows.Where(x => x.TransactionDate.Date == today),
+            "Last 7 days" => rows.Where(x => x.TransactionDate.Date >= today.AddDays(-6) && x.TransactionDate.Date <= today),
+            "Last 30 days" => rows.Where(x => x.TransactionDate.Date >= today.AddDays(-29) && x.TransactionDate.Date <= today),
+            "Specific date" when RecentSpecificDate is DateTimeOffset selected => rows.Where(x => x.TransactionDate.Date == selected.Date),
+            "Specific date" => [],
+            _ => rows
+        };
+        var previousReceipt = SelectedDashboardListing?.ReceiptNumber;
+        Replace(RecentListings, rows.Take(8));
+        SelectedDashboardListing = RecentListings.FirstOrDefault(x => x.ReceiptNumber == previousReceipt)
+            ?? RecentListings.FirstOrDefault();
+    }
+
+    private void ApplyAwaitingPaymentFilter()
+    {
+        var query = PaymentListingQuery.Trim();
+        IEnumerable<ListingRow> rows = _allListingRows.Where(x => x.Balance > 0);
+        rows = PaymentListingFilterChoice switch
+        {
+            "Awaiting payment" => rows.Where(x => x.Status == "Awaiting payment"),
+            "On credit" => rows.Where(x => x.Status == "On credit"),
+            _ => rows
+        };
+        if (query.Length > 0)
+            rows = rows.Where(x => x.ReceiptNumber.Contains(query, StringComparison.OrdinalIgnoreCase)
+                || x.BuyerName.Contains(query, StringComparison.OrdinalIgnoreCase)
+                || x.BuyerId.Contains(query, StringComparison.OrdinalIgnoreCase));
+        var previousReceipt = SelectedPaymentListing?.ReceiptNumber;
+        Replace(AwaitingPaymentListings, rows);
+        SelectedPaymentListing = AwaitingPaymentListings.FirstOrDefault(x => x.ReceiptNumber == previousReceipt)
+            ?? AwaitingPaymentListings.FirstOrDefault();
     }
 
     private async Task LoadCreditCustomersAsync(IReadOnlyList<ListingRow> listings, IReadOnlyList<Customer> customers)

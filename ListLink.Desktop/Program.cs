@@ -18,6 +18,7 @@ internal sealed class Program
             options.UseSqlite($"Data Source={databasePath};Default Timeout=15;Pooling=True"));
         services.AddSingleton<ListingService>();
         services.AddSingleton<PaymentService>();
+        services.AddSingleton<CustomerService>();
         App.Services = services.BuildServiceProvider();
 
         using (var db = App.Services.GetRequiredService<IDbContextFactory<TerminalDbContext>>().CreateDbContext())

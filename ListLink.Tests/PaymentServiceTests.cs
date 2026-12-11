@@ -53,6 +53,74 @@ public sealed class PaymentServiceTests : IAsyncLifetime
         Assert.Equal(vm.GrossSales, vm.Listings.Sum(x => x.Total));
     }
 
+    [Fact]
+    public async Task DashboardDateChoicesFilterRecentListerListings()
+    {
+        await using (var db = await _factory.CreateDbContextAsync())
+        {
+            db.Transactions.Add(Sale("R-OLD", "BUY-1042", "retail", DateTime.Today.AddDays(-12), 1m, "kg", 100m));
+            await db.SaveChangesAsync();
+        }
+
+        var vm = new ListLink.Desktop.ViewModels.MainViewModel(_listings, _payments);
+        vm.RecentDateChoice = "All dates";
+        await vm.RefreshAllCommand.ExecuteAsync(null);
+        Assert.Equal(6, vm.RecentListings.Count);
+
+        vm.RecentDateChoice = "Today";
+        Assert.Equal(5, vm.RecentListings.Count);
+
+        vm.RecentDateChoice = "Specific date";
+        vm.RecentSpecificDate = new DateTimeOffset(DateTime.Today.AddDays(-12));
+        Assert.Equal("R-OLD", Assert.Single(vm.RecentListings).ReceiptNumber);
+    }
+
+    [Fact]
+    public async Task ReceivePaymentListsUnpaidReceiptsAndLoadsSelectedBuyerWithoutRefresh()
+    {
+        await _payments.ReceivePaymentAsync("R-2001", 200m, "STAFF-C01");
+        var vm = new ListLink.Desktop.ViewModels.MainViewModel(_listings, _payments);
+        await vm.NavigateCommand.ExecuteAsync("2");
+
+        Assert.Contains(vm.AwaitingPaymentListings, row => row.ReceiptNumber == "R-2001" && row.Status == "On credit");
+        Assert.Equal(3, vm.CreditCustomers.Single(row => row.CustomerId == "BUY-1058").OpenListings);
+
+        vm.PaymentListingFilterChoice = "On credit";
+        Assert.Equal("R-2001", Assert.Single(vm.AwaitingPaymentListings).ReceiptNumber);
+        await WaitUntilAsync(() => vm.SelectedDetail?.Summary.ReceiptNumber == "R-2001");
+        Assert.Equal("Demo Buyer 1058", vm.SelectedDetail!.Summary.BuyerName);
+
+        vm.PaymentListingFilterChoice = "All unpaid";
+        vm.SelectedPaymentListing = vm.AwaitingPaymentListings.Single(row => row.ReceiptNumber == "R-2002");
+        await WaitUntilAsync(() => vm.SelectedDetail?.Summary.ReceiptNumber == "R-2002");
+        Assert.Equal("Demo Buyer 1058", vm.SelectedDetail!.Summary.BuyerName);
+    }
+
+    [Fact]
+    public async Task CustomerCanBeAddedAndEditedWithoutChangingItsAssignedBuyerId()
+    {
+        var customers = new CustomerService(_factory);
+        var created = await customers.CreateAsync("River Market", "Bagontaas, Valencia City", "09171234567", false);
+        Assert.Equal("BUY-1072", created.Id);
+        Assert.False(created.CreditVerified);
+
+        var updated = await customers.UpdateAsync(created.Id, "River Market Store", "Poblacion, Valencia City", "09179876543", true);
+        Assert.Equal(created.Id, updated.Id);
+        Assert.Equal("River Market Store", updated.Name);
+        Assert.True(updated.CreditVerified);
+
+        var fromDatabase = (await _listings.GetCustomersAsync("BUY-1072")).Single();
+        Assert.Equal("River Market Store", fromDatabase.Name);
+        Assert.Equal("09179876543", fromDatabase.ContactNumber);
+    }
+
+    private static async Task WaitUntilAsync(Func<bool> predicate)
+    {
+        for (var attempt = 0; attempt < 100 && !predicate(); attempt++)
+            await Task.Delay(20);
+        Assert.True(predicate(), "The selected listing detail did not finish loading.");
+    }
+
     public async Task InitializeAsync()
     {
         _connection = new SqliteConnection("Data Source=:memory:");

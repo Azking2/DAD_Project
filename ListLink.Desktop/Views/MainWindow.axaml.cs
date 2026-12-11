@@ -1,5 +1,6 @@
 using Avalonia.Controls;
 using ListLink.Desktop.Services;
+using ListLink.Desktop.Domain;
 using ListLink.Desktop.Data;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -29,6 +30,50 @@ public partial class MainWindow : Window
         if (DataContext is not MainViewModel vm || vm.PaymentReceiptText is not string receipt) return;
         try { await ReceiptPrinter.PrintAsync(receipt); }
         catch (Exception error) { vm.StatusMessage = $"Printing failed: {error.Message}"; }
+    }
+
+    private async void OnAddCustomer(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
+    {
+        if (DataContext is not MainViewModel vm) return;
+        var editor = new CustomerEditorWindow();
+        if (!await editor.ShowDialog<bool>(this)) return;
+        try
+        {
+            var customer = await App.Services.GetRequiredService<CustomerService>().CreateAsync(
+                editor.CustomerName, editor.CustomerAddress, editor.ContactNumber, editor.CreditVerified);
+            vm.CustomerQuery = "";
+            await vm.SearchCustomersCommand.ExecuteAsync(null);
+            vm.SelectedCustomer = vm.Customers.FirstOrDefault(x => x.Id == customer.Id);
+            vm.StatusMessage = $"Added {customer.Name} ({customer.Id}). Refresh MAD's buyer list to use this customer.";
+        }
+        catch (Exception error) { vm.StatusMessage = $"Could not add customer: {error.Message}"; }
+    }
+
+    private async void OnEditCustomer(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
+    {
+        if (DataContext is not MainViewModel vm || vm.SelectedCustomer is not Customer selected) return;
+        var editor = new CustomerEditorWindow(selected);
+        if (!await editor.ShowDialog<bool>(this)) return;
+        try
+        {
+            var customer = await App.Services.GetRequiredService<CustomerService>().UpdateAsync(
+                selected.Id, editor.CustomerName, editor.CustomerAddress, editor.ContactNumber, editor.CreditVerified);
+            vm.CustomerQuery = "";
+            await vm.SearchCustomersCommand.ExecuteAsync(null);
+            vm.SelectedCustomer = vm.Customers.FirstOrDefault(x => x.Id == customer.Id);
+            vm.StatusMessage = $"Updated {customer.Name} ({customer.Id}). MAD will use the updated buyer details after catalog refresh.";
+        }
+        catch (Exception error) { vm.StatusMessage = $"Could not update customer: {error.Message}"; }
+    }
+
+    private async void OnReceiveSelectedPayment(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
+    {
+        if (DataContext is not MainViewModel vm) return;
+        var selected = vm.IsDashboard ? vm.SelectedDashboardListing : vm.SelectedListing;
+        if (selected is null || selected.Balance <= 0) return;
+        var confirmation = new ReceivePaymentConfirmationWindow(selected);
+        if (await confirmation.ShowDialog<bool>(this))
+            await vm.OpenSelectedForPaymentCommand.ExecuteAsync(null);
     }
 
     public MainWindow()

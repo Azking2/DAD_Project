@@ -1,0 +1,28 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        x:Class="ListLink.Desktop.Views.CustomerEditorWindow"
+        Title="Customer record" Width="560" Height="510" MinWidth="500" MinHeight="460"
+        CanResize="False" WindowStartupLocation="CenterOwner" Background="#EAF2F9"
+        FontFamily="Segoe UI" FontSize="12">
+  <Border Margin="16" Padding="18" Background="#F7FAFD" BorderBrush="#91ABC2" BorderThickness="1" CornerRadius="2">
+    <Grid RowDefinitions="Auto,*,Auto" RowSpacing="14">
+      <StackPanel Spacing="4">
+        <TextBlock x:Name="Heading" Text="Add customer" FontSize="19" FontWeight="Bold" Foreground="#183B5B"/>
+        <TextBlock Text="Enter the buyer details needed for lister selection and cashier records." TextWrapping="Wrap" Foreground="#465D70"/>
+      </StackPanel>
+      <StackPanel Grid.Row="1" Spacing="12">
+        <StackPanel Spacing="5"><TextBlock Text="CUSTOMER ID" FontSize="10" FontWeight="Bold" Foreground="#465D70"/><TextBox x:Name="IdBox" IsReadOnly="True" Classes="field"/></StackPanel>
+        <StackPanel Spacing="5"><TextBlock Text="FULL NAME / BUSINESS NAME *" FontSize="10" FontWeight="Bold" Foreground="#465D70"/><TextBox x:Name="NameBox" Classes="field" MaxLength="120" PlaceholderText="Customer or business name"/></StackPanel>
+        <StackPanel Spacing="5"><TextBlock Text="ADDRESS / LOCALITY" FontSize="10" FontWeight="Bold" Foreground="#465D70"/><TextBox x:Name="AddressBox" Classes="field" MaxLength="200" PlaceholderText="Barangay, city or municipality"/></StackPanel>
+        <StackPanel Spacing="5"><TextBlock Text="CONTACT NUMBER" FontSize="10" FontWeight="Bold" Foreground="#465D70"/><TextBox x:Name="ContactBox" Classes="field" MaxLength="32" PlaceholderText="Optional"/></StackPanel>
+        <CheckBox x:Name="CreditVerifiedBox" Content="Credit eligibility verified by terminal staff"/>
+        <TextBlock Text="Only mark credit eligibility after staff verification. Current balance is calculated from listings and payments; it is not edited here." TextWrapping="Wrap" FontSize="11" Foreground="#465D70"/>
+        <TextBlock x:Name="Feedback" Foreground="#A64B3D" TextWrapping="Wrap"/>
+      </StackPanel>
+      <StackPanel Grid.Row="2" Orientation="Horizontal" HorizontalAlignment="Right" Spacing="9">
+        <Button Content="Cancel" MinWidth="92" Click="OnCancel"/>
+        <Button Content="Save customer" MinWidth="112" Background="#D5E8F7" Click="OnSave"/>
+      </StackPanel>
+    </Grid>
+  </Border>
+</Window>

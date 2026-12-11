@@ -45,6 +45,18 @@ public sealed class MobileApiIntegrationTests
             Assert.Contains(buyers!, x => x.BuyerId == "BUY-1042");
             Assert.Contains(fish!, x => x.FishItemId == "FISH-012");
 
+            await using (var addCustomer = new TerminalDbContext(options))
+            {
+                addCustomer.Customers.Add(new ListLink.Desktop.Domain.Customer
+                {
+                    Id = "BUY-1072", Name = "New Demo Buyer", Address = "Bagontaas",
+                    ContactNumber = "09171234567", CreditVerified = false
+                });
+                await addCustomer.SaveChangesAsync();
+            }
+            buyers = await authorized.GetFromJsonAsync<List<BuyerRow>>("/api/v1/mobile/buyers");
+            Assert.Contains(buyers!, x => x.BuyerId == "BUY-1072");
+
             var clientId = Guid.NewGuid().ToString();
             var listing = new
             {
