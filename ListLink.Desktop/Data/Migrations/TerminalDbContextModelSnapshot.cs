@@ -178,6 +178,10 @@ namespace ListLink.Desktop.Data.Migrations
                         .HasMaxLength(80)
                         .HasColumnType("TEXT");
 
+                    b.Property<string>("CashierDecision")
+                        .HasMaxLength(16)
+                        .HasColumnType("TEXT");
+
                     b.Property<string>("ClientTransactionId")
                         .HasColumnType("TEXT");
 
@@ -198,6 +202,10 @@ namespace ListLink.Desktop.Data.Migrations
                     b.Property<string>("ReceiptNumber")
                         .IsRequired()
                         .HasMaxLength(48)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("RequestedPaymentType")
+                        .HasMaxLength(16)
                         .HasColumnType("TEXT");
 
                     b.Property<string>("SaleType")

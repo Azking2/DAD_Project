@@ -26,6 +26,8 @@ public sealed class TerminalDbContext(DbContextOptions<TerminalDbContext> option
             entity.HasIndex(x => x.ClientTransactionId).IsUnique();
             entity.Property(x => x.ReceiptNumber).HasMaxLength(48).IsRequired();
             entity.Property(x => x.SaleType).HasMaxLength(16).IsRequired();
+            entity.Property(x => x.RequestedPaymentType).HasMaxLength(16);
+            entity.Property(x => x.CashierDecision).HasMaxLength(16);
             entity.Property(x => x.SellerSource).HasMaxLength(24).IsRequired();
             entity.Property(x => x.ByahedorId).HasMaxLength(80);
             entity.HasOne(x => x.Customer).WithMany(x => x.Transactions).HasForeignKey(x => x.CustomerId).OnDelete(DeleteBehavior.Restrict);

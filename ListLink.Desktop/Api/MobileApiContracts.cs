@@ -7,6 +7,7 @@ public sealed record MobileListingRequest
     [JsonPropertyName("client_transaction_id")] public string ClientTransactionId { get; init; } = "";
     [JsonPropertyName("buyer_id")] public string BuyerId { get; init; } = "";
     [JsonPropertyName("sale_type")] public string SaleType { get; init; } = "";
+    [JsonPropertyName("requested_payment_type")] public string RequestedPaymentType { get; init; } = "cash";
     [JsonPropertyName("fish_item_id")] public string FishItemId { get; init; } = "";
     [JsonPropertyName("quantity")] public decimal Quantity { get; init; }
     [JsonPropertyName("unit")] public string Unit { get; init; } = "";
@@ -22,6 +23,8 @@ public sealed record MobileListingResponse(
     [property: JsonPropertyName("client_transaction_id")] string ClientTransactionId,
     [property: JsonPropertyName("buyer_id")] string BuyerId,
     [property: JsonPropertyName("sale_type")] string SaleType,
+    [property: JsonPropertyName("requested_payment_type")] string RequestedPaymentType,
+    [property: JsonPropertyName("cashier_decision")] string? CashierDecision,
     [property: JsonPropertyName("fish_item_id")] string FishItemId,
     [property: JsonPropertyName("quantity")] decimal Quantity,
     [property: JsonPropertyName("unit")] string Unit,

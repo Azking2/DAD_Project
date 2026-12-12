@@ -55,6 +55,8 @@ public static class MobileApiHost
                 .Select(i => new { receipt_number = i.Transaction.ReceiptNumber, saved_at = i.Transaction.TransactionDate,
                     buyer_id = i.Transaction.CustomerId, buyer_name = i.Transaction.Customer.Name, address = i.Transaction.Customer.Address,
                     credit_verified = i.Transaction.Customer.CreditVerified, sale_type = i.Transaction.SaleType,
+                    requested_payment_type = i.Transaction.RequestedPaymentType ?? "cash",
+                    cashier_decision = i.Transaction.CashierDecision,
                     fish = i.FishItem.Name, quantity = i.Quantity, unit = i.Unit, unit_price = i.UnitPrice,
                     seller_source = i.Transaction.SellerSource, byahedor_id = i.Transaction.ByahedorId })
                 .ToListAsync();
@@ -92,6 +94,7 @@ public static class MobileApiHost
                 var same = Original("buyer_id", existing.CustomerId) == input.BuyerId.Trim()
                     && existing.ListerId == input.ListerId.Trim()
                     && existing.SaleType == input.SaleType.Trim().ToLowerInvariant()
+                    && (existing.RequestedPaymentType ?? "cash") == input.RequestedPaymentType.Trim().ToLowerInvariant()
                     && existing.SellerSource == input.SellerSource.Trim().ToLowerInvariant()
                     && string.Equals(existing.ByahedorId, input.ByahedorId?.Trim(), StringComparison.Ordinal)
                     && Original("fish_item_id", item.FishItemId) == input.FishItemId.Trim()
@@ -114,6 +117,8 @@ public static class MobileApiHost
                 CustomerId = input.BuyerId.Trim(),
                 ListerId = input.ListerId.Trim(),
                 SaleType = input.SaleType.ToLowerInvariant(),
+                RequestedPaymentType = input.RequestedPaymentType.Trim().ToLowerInvariant(),
+                CashierDecision = "Pending",
                 SellerSource = input.SellerSource.Trim().ToLowerInvariant(),
                 ByahedorId = input.ByahedorId?.Trim(),
                 TransactionDate = DateTime.Now,
@@ -146,6 +151,7 @@ public static class MobileApiHost
     {
         if (!Guid.TryParse(input.ClientTransactionId, out _)) return "client_transaction_id must be a UUID idempotency key.";
         if (string.IsNullOrWhiteSpace(input.BuyerId) || string.IsNullOrWhiteSpace(input.FishItemId) || string.IsNullOrWhiteSpace(input.ListerId)) return "Buyer, fish item, and lister are required.";
+        if ((input.RequestedPaymentType ?? "").Trim().ToLowerInvariant() is not ("cash" or "credit")) return "requested_payment_type must be cash or credit.";
         var type = (input.SaleType ?? "").Trim().ToLowerInvariant();
         if (type is not ("wholesale" or "retail")) return "sale_type must be wholesale or retail.";
         var expectedUnit = type == "wholesale" ? "tub" : "kg";
@@ -162,7 +168,7 @@ public static class MobileApiHost
     {
         var item = sale.Items.First();
         return new MobileListingResponse($"TX-{sale.Id:000000}", sale.ReceiptNumber, sale.ClientTransactionId ?? "",
-            sale.CustomerId, sale.SaleType, item.FishItemId, item.Quantity, item.Unit, item.UnitPrice, item.Amount,
+            sale.CustomerId, sale.SaleType, sale.RequestedPaymentType ?? "cash", sale.CashierDecision, item.FishItemId, item.Quantity, item.Unit, item.UnitPrice, item.Amount,
             sale.ListerId, sale.TransactionDate, "saved");
     }
 }

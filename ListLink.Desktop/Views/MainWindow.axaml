@@ -25,13 +25,14 @@
   <Grid RowDefinitions="Auto,Auto,*,Auto" ColumnDefinitions="220,*">
     <Menu Grid.Row="0" Grid.ColumnSpan="2" Background="#EAF2F9" BorderBrush="#9EB5C9" BorderThickness="0,0,0,1">
       <MenuItem Header="_File"><MenuItem Header="Refresh data" Command="{Binding RefreshAllCommand}"/><Separator/><MenuItem Header="E_xit" Click="OnExitClick"/></MenuItem>
-      <MenuItem Header="_Transactions"><MenuItem Header="Lister listings" Command="{Binding NavigateCommand}" CommandParameter="1"/><MenuItem Header="Receive payment" Command="{Binding NavigateCommand}" CommandParameter="2"/><MenuItem Header="Customer credit collection" Command="{Binding NavigateCommand}" CommandParameter="3"/></MenuItem>
+      <MenuItem Header="_Transactions"><MenuItem Header="Sales Entry" Command="{Binding NavigateCommand}" CommandParameter="6"/><MenuItem Header="Lister listings" Command="{Binding NavigateCommand}" CommandParameter="1"/><MenuItem Header="Receive payment" Command="{Binding NavigateCommand}" CommandParameter="2"/><MenuItem Header="Customer credit collection" Command="{Binding NavigateCommand}" CommandParameter="3"/></MenuItem>
       <MenuItem Header="_Review"><MenuItem Header="Listing corrections" Click="OnCorrections"/></MenuItem>
       <MenuItem Header="_Reports"><MenuItem Header="Sales summary" Command="{Binding NavigateCommand}" CommandParameter="4"/><MenuItem Header="Customer central information" Command="{Binding NavigateCommand}" CommandParameter="5"/></MenuItem>
       <MenuItem Header="_Help"><MenuItem Header="About ListLink DAD" IsEnabled="False"/></MenuItem>
     </Menu>
     <Border Grid.Row="1" Grid.ColumnSpan="2" Background="#DCE8F2" BorderBrush="#9EB5C9" BorderThickness="0,0,0,1" Padding="6,5">
       <StackPanel Orientation="Horizontal" Spacing="5">
+        <Button Classes="toolbar" Content="▣  Sales Entry" Command="{Binding NavigateCommand}" CommandParameter="6"/>
         <Button Classes="toolbar" Content="⌂  Home" Command="{Binding NavigateCommand}" CommandParameter="0"/>
         <Button Classes="toolbar" Content="▤  Lister Listings" Command="{Binding NavigateCommand}" CommandParameter="1"/>
         <Button Classes="toolbar" Content="₱  Receive Payment" Command="{Binding NavigateCommand}" CommandParameter="2"/>
@@ -56,6 +57,7 @@
         </StackPanel>
         <StackPanel Grid.Row="1" Spacing="2">
           <TextBlock Text="Modules" FontSize="11" FontWeight="Bold" Foreground="#3D5B75" Margin="7,0,0,4"/>
+          <Button Classes="nav" Command="{Binding NavigateCommand}" CommandParameter="6"><StackPanel Orientation="Horizontal" Spacing="13"><TextBlock Text="▣"/><TextBlock Text="Sales Entry"/></StackPanel></Button>
           <Button Classes="nav" Command="{Binding NavigateCommand}" CommandParameter="0"><StackPanel Orientation="Horizontal" Spacing="13"><TextBlock Text="◫"/><TextBlock Text="Overview"/></StackPanel></Button>
           <Button Classes="nav" Command="{Binding NavigateCommand}" CommandParameter="1"><StackPanel Orientation="Horizontal" Spacing="13"><TextBlock Text="▤"/><TextBlock Text="Lister listings"/></StackPanel></Button>
           <Button Classes="nav" Command="{Binding NavigateCommand}" CommandParameter="2"><StackPanel Orientation="Horizontal" Spacing="13"><TextBlock Text="₱"/><TextBlock Text="Receive payment"/></StackPanel></Button>
@@ -146,6 +148,35 @@
               </Border>
             </Grid>
           </StackPanel>
+
+          <!-- Incoming MAD lister submissions and cashier decision -->
+          <Grid Grid.Row="1" IsVisible="{Binding IsSalesEntry}" ColumnDefinitions="1.05*,1.45*" ColumnSpacing="14">
+            <Border Classes="card"><StackPanel Spacing="10">
+              <StackPanel Spacing="3"><TextBlock Classes="section-title" Text="Incoming listings"/><TextBlock Classes="muted" Text="Review lister-submitted details and the buyer's payment request. The cashier makes the final decision." TextWrapping="Wrap" FontSize="11"/></StackPanel>
+              <DataGrid ItemsSource="{Binding SalesEntryListings}" SelectedItem="{Binding SelectedSalesEntryListing, Mode=TwoWay}" IsReadOnly="True" AutoGenerateColumns="False" Height="560">
+                <DataGrid.Columns><DataGridTextColumn Header="Receipt" Binding="{Binding ReceiptNumber}" Width="160"/><DataGridTextColumn Header="Customer" Binding="{Binding BuyerName}" Width="*"/><DataGridTextColumn Header="Requested" Binding="{Binding RequestedPaymentType}" Width="95"/><DataGridTextColumn Header="Amount" Binding="{Binding Total, StringFormat='₱{0:N2}'}" Width="110"/></DataGrid.Columns>
+              </DataGrid>
+            </StackPanel></Border>
+            <StackPanel Grid.Column="1" Spacing="14">
+              <Border Classes="card" IsVisible="{Binding SelectedDetail, Converter={x:Static ObjectConverters.IsNotNull}}"><StackPanel Spacing="12">
+                <StackPanel Spacing="3"><TextBlock Classes="section-title" Text="Review and decide"/><TextBlock Classes="muted" Text="Compare the submitted listing with the buyer's receipt. Requested type is advisory only." TextWrapping="Wrap" FontSize="11"/></StackPanel>
+                <Grid ColumnDefinitions="*,*" RowDefinitions="Auto,Auto,Auto" ColumnSpacing="12" RowSpacing="8">
+                  <StackPanel><TextBlock Classes="muted" Text="RECEIPT" FontSize="9"/><TextBlock Text="{Binding SelectedDetail.Summary.ReceiptNumber}" FontWeight="SemiBold"/></StackPanel>
+                  <StackPanel Grid.Column="1"><TextBlock Classes="muted" Text="CUSTOMER" FontSize="9"/><TextBlock Text="{Binding SelectedDetail.Summary.BuyerName}" FontWeight="SemiBold"/></StackPanel>
+                  <StackPanel Grid.Row="1"><TextBlock Classes="muted" Text="LISTER" FontSize="9"/><TextBlock Text="{Binding SelectedDetail.Summary.ListerName}"/></StackPanel>
+                  <StackPanel Grid.Row="1" Grid.Column="1"><TextBlock Classes="muted" Text="SALE TYPE" FontSize="9"/><TextBlock Text="{Binding SelectedDetail.Summary.SaleType}"/></StackPanel>
+                  <StackPanel Grid.Row="2"><TextBlock Classes="muted" Text="BUYER REQUESTED" FontSize="9"/><TextBlock Text="{Binding SelectedDetail.Summary.RequestedPaymentType}" FontWeight="SemiBold"/></StackPanel>
+                  <StackPanel Grid.Row="2" Grid.Column="1"><TextBlock Classes="muted" Text="TOTAL" FontSize="9"/><TextBlock Text="{Binding SelectedDetail.Summary.Total, StringFormat='₱{0:N2}'}" FontSize="17" FontWeight="Bold"/></StackPanel>
+                </Grid>
+                <DataGrid ItemsSource="{Binding DetailItems}" IsReadOnly="True" AutoGenerateColumns="False" Height="150"><DataGrid.Columns><DataGridTextColumn Header="Fish" Binding="{Binding FishName}" Width="*"/><DataGridTextColumn Header="Qty" Binding="{Binding Quantity}" Width="90"/><DataGridTextColumn Header="Unit" Binding="{Binding Unit}" Width="70"/><DataGridTextColumn Header="Unit price" Binding="{Binding UnitPrice, StringFormat='₱{0:N2}'}" Width="110"/><DataGridTextColumn Header="Amount" Binding="{Binding Amount, StringFormat='₱{0:N2}'}" Width="120"/></DataGrid.Columns></DataGrid>
+                <TextBlock Text="Cashier decision" FontWeight="SemiBold"/><TextBlock Classes="muted" Text="Approve cash to record money received now, or approve customer credit to leave the full balance owed." TextWrapping="Wrap"/>
+                <StackPanel Spacing="6"><TextBlock Text="Cash received (₱)"/><TextBox Classes="field" PlaceholderText="0.00" Text="{Binding SalesEntryCashText, Mode=TwoWay}"/></StackPanel>
+                <StackPanel Orientation="Horizontal" Spacing="9"><Button Classes="primary" Content="Approve cash received" Command="{Binding ApproveSalesEntryCashCommand}"/><Button Classes="secondary" Content="Approve customer credit" Command="{Binding ApproveSalesEntryCreditCommand}"/></StackPanel>
+                <TextBlock Text="{Binding SalesEntryMessage}" Foreground="#A64B3D" TextWrapping="Wrap"/>
+              </StackPanel></Border>
+              <Border Classes="card" IsVisible="{Binding PaymentReceiptText, Converter={x:Static ObjectConverters.IsNotNull}}"><StackPanel Spacing="9"><TextBlock Classes="section-title" Text="Receipt"/><TextBox Text="{Binding PaymentReceiptText}" IsReadOnly="True" AcceptsReturn="True" Height="180" FontFamily="Cascadia Mono" FontSize="11"/><Button Content="Print receipt…" Click="OnPrintReceipt" HorizontalAlignment="Left"/></StackPanel></Border>
+            </StackPanel>
+          </Grid>
 
           <!-- Lister listings -->
           <StackPanel Grid.Row="1" IsVisible="{Binding IsListings}" Spacing="14">

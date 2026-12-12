@@ -7,7 +7,7 @@ namespace ListLink.Desktop.Services;
 public sealed record ListingRow(long Id, string ReceiptNumber, string BuyerId, string BuyerName,
     string ListerName, string SaleType, string FishName, decimal Quantity, string Unit,
     decimal UnitPrice, decimal Total, decimal Paid, decimal Balance, DateTime TransactionDate,
-    DateTime? HandledAt, string Status, string SellerSource)
+    DateTime? HandledAt, string Status, string SellerSource, string? RequestedPaymentType, string? CashierDecision)
 {
     public string QuantityText => $"{Quantity:0.###} {Unit}";
 }
@@ -47,8 +47,8 @@ public sealed class ListingService(IDbContextFactory<TerminalDbContext> contextF
         if (through is not null) rows = rows.Where(x => x.TransactionDate.Date <= through.Value.Date);
         rows = filter switch
         {
-            ListingFilter.Awaiting => rows.Where(x => x.Paid == 0 && x.Balance > 0),
-            ListingFilter.OnCredit => rows.Where(x => x.Balance > 0 && x.Paid > 0),
+            ListingFilter.Awaiting => rows.Where(x => x.Balance > 0 && x.CashierDecision != "Pending" && x.Paid == 0 && x.CashierDecision != "Credit"),
+            ListingFilter.OnCredit => rows.Where(x => x.Balance > 0 && (x.Paid > 0 || x.CashierDecision == "Credit")),
             ListingFilter.Paid => rows.Where(x => x.Balance <= 0),
             _ => rows
         };
@@ -85,10 +85,12 @@ public sealed class ListingService(IDbContextFactory<TerminalDbContext> contextF
         var total = sale.Items.Sum(x => x.Amount);
         var paid = sale.Payments.Sum(x => x.Amount);
         var first = sale.Items.FirstOrDefault();
-        var status = total - paid <= 0 ? "Paid" : paid > 0 ? "On credit" : "Awaiting payment";
+        var status = sale.CashierDecision == "Pending" ? "Awaiting cashier decision"
+            : total - paid <= 0 ? "Paid" : paid > 0 || sale.CashierDecision == "Credit" ? "On credit" : "Awaiting payment";
         return new ListingRow(sale.Id, sale.ReceiptNumber, sale.CustomerId, sale.Customer.Name, sale.Lister.Name,
             sale.SaleType, string.Join(", ", sale.Items.Select(i => i.FishItem.Name).Distinct()),
             sale.Items.Sum(i => i.Quantity), first?.Unit ?? "", first?.UnitPrice ?? 0, total, paid,
-            Math.Max(0, total - paid), sale.TransactionDate, sale.HandledAt, status, sale.SellerSource);
+            Math.Max(0, total - paid), sale.TransactionDate, sale.HandledAt, status, sale.SellerSource,
+            sale.RequestedPaymentType, sale.CashierDecision);
     }
 }

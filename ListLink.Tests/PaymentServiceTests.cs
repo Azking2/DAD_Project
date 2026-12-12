@@ -199,6 +199,63 @@ public sealed class PaymentServiceTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task DecideMobileListing_CashRecordsPaymentAndFinalCashierDecision()
+    {
+        await using (var db = await _factory.CreateDbContextAsync())
+        {
+            var sale = await db.Transactions.SingleAsync(x => x.ReceiptNumber == "R-1001");
+            sale.RequestedPaymentType = "credit";
+            sale.CashierDecision = "Pending";
+            await db.SaveChangesAsync();
+        }
+
+        var outcome = await _payments.DecideMobileListingAsync("R-1001", "cash", 4000m, "STAFF-C01");
+
+        Assert.Equal("cash", outcome.Decision);
+        Assert.Equal(3800m, outcome.AmountApplied);
+        Assert.Equal(200m, outcome.Change);
+        await using var verify = await _factory.CreateDbContextAsync();
+        Assert.Equal("Cash", await verify.Transactions.Where(x => x.ReceiptNumber == "R-1001").Select(x => x.CashierDecision).SingleAsync());
+        Assert.Single(await verify.Payments.Where(x => x.Transaction.ReceiptNumber == "R-1001").ToListAsync());
+    }
+
+    [Fact]
+    public async Task DecideMobileListing_CreditApprovesBalanceWithoutRecordingCash()
+    {
+        await using (var db = await _factory.CreateDbContextAsync())
+        {
+            var sale = await db.Transactions.SingleAsync(x => x.ReceiptNumber == "R-1002");
+            sale.CashierDecision = "Pending";
+            await db.SaveChangesAsync();
+        }
+
+        var outcome = await _payments.DecideMobileListingAsync("R-1002", "credit", 0m, "STAFF-C01");
+
+        Assert.Equal(3800m, outcome.RemainingBalance);
+        await using var verify = await _factory.CreateDbContextAsync();
+        Assert.Equal("Credit", await verify.Transactions.Where(x => x.ReceiptNumber == "R-1002").Select(x => x.CashierDecision).SingleAsync());
+        Assert.Empty(await verify.Payments.Where(x => x.Transaction.ReceiptNumber == "R-1002").ToListAsync());
+        Assert.Equal("On credit", (await _listings.GetListingsAsync("R-1002")).Single().Status);
+    }
+
+    [Fact]
+    public async Task PendingMobileListingCannotBeCollectedAsCreditBeforeCashierDecision()
+    {
+        await using (var db = await _factory.CreateDbContextAsync())
+        {
+            var sale = await db.Transactions.SingleAsync(x => x.ReceiptNumber == "R-1002");
+            sale.CashierDecision = "Pending";
+            var other = await db.Transactions.SingleAsync(x => x.ReceiptNumber == "R-1001");
+            other.CashierDecision = "Pending";
+            await db.SaveChangesAsync();
+        }
+
+        await Assert.ThrowsAsync<PaymentRuleException>(() => _payments.CollectCreditAsync("BUY-1042", 100m, "STAFF-C01"));
+        await using var verify = await _factory.CreateDbContextAsync();
+        Assert.Empty(await verify.Payments.ToListAsync());
+    }
+
+    [Fact]
     public async Task ReceivePayment_PartialTenderCreatesCreditAndSecondWorkflowClearsIt()
     {
         // Clear the buyer's earlier listing first so the later collection targets R-1002.

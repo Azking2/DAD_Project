@@ -25,6 +25,7 @@ public partial class MainViewModel : ViewModelBase
     public ObservableCollection<ListingRow> Listings { get; } = [];
     public ObservableCollection<ListingRow> RecentListings { get; } = [];
     public ObservableCollection<ListingRow> AwaitingPaymentListings { get; } = [];
+    public ObservableCollection<ListingRow> SalesEntryListings { get; } = [];
     public ObservableCollection<ListingItemRow> DetailItems { get; } = [];
     public ObservableCollection<PaymentRow> DetailPayments { get; } = [];
     public ObservableCollection<CreditCustomerRow> CreditCustomers { get; } = [];
@@ -34,8 +35,8 @@ public partial class MainViewModel : ViewModelBase
     public ObservableCollection<string> RecentDateChoices { get; } = ["Today", "Last 7 days", "Last 30 days", "Specific date", "All dates"];
     public ObservableCollection<string> PaymentListingFilterChoices { get; } = ["All unpaid", "Awaiting payment", "On credit"];
 
-    [ObservableProperty] private int selectedPage;
-    [ObservableProperty] private string pageTitle = "Overview";
+    [ObservableProperty] private int selectedPage = 6;
+    [ObservableProperty] private string pageTitle = "Sales Entry";
     [ObservableProperty] private string statusMessage = "Demo workspace is ready. Sample data is fictional.";
     [ObservableProperty] private string listingQuery = "";
     [ObservableProperty] private string listingFilterChoice = "All";
@@ -52,6 +53,9 @@ public partial class MainViewModel : ViewModelBase
     [ObservableProperty] private string? paymentMessage;
     [ObservableProperty] private string cashReceivedText = "";
     [ObservableProperty] private ListingDetail? selectedDetail;
+    [ObservableProperty] private ListingRow? selectedSalesEntryListing;
+    [ObservableProperty] private string? salesEntryMessage;
+    [ObservableProperty] private string salesEntryCashText = "";
     [ObservableProperty] private string customerCreditQuery = "";
     [ObservableProperty] private CreditCustomerRow? selectedCreditCustomer;
     [ObservableProperty] private string creditCashText = "";
@@ -72,6 +76,7 @@ public partial class MainViewModel : ViewModelBase
     public bool IsCustomerCredit => SelectedPage == 3;
     public bool IsSalesSummary => SelectedPage == 4;
     public bool IsCustomers => SelectedPage == 5;
+    public bool IsSalesEntry => SelectedPage == 6;
     public bool CanEditSelectedCustomer => SelectedCustomer is not null;
     public bool CanReceivePaymentFromSelection => (IsDashboard ? SelectedDashboardListing : SelectedListing)?.Balance > 0;
     private IReadOnlyList<ListingRow> _allListingRows = [];
@@ -101,11 +106,11 @@ public partial class MainViewModel : ViewModelBase
     private async Task NavigateAsync(string? page)
     {
         if (!int.TryParse(page, out var index)) return;
-        SelectedPage = Math.Clamp(index, 0, 5);
+        SelectedPage = Math.Clamp(index, 0, 6);
         PageTitle = SelectedPage switch
         {
             0 => "Overview", 1 => "Lister listings", 2 => "Receive payment", 3 => "Customer credit",
-            4 => "Sales summary", _ => "Customer records"
+            4 => "Sales summary", 5 => "Customer records", _ => "Sales Entry"
         };
         await RefreshAllAsync();
     }
@@ -118,6 +123,7 @@ public partial class MainViewModel : ViewModelBase
         OnPropertyChanged(nameof(IsCustomerCredit));
         OnPropertyChanged(nameof(IsSalesSummary));
         OnPropertyChanged(nameof(IsCustomers));
+        OnPropertyChanged(nameof(IsSalesEntry));
         OnPropertyChanged(nameof(CanReceivePaymentFromSelection));
     }
 
@@ -158,6 +164,13 @@ public partial class MainViewModel : ViewModelBase
         _paymentDetailLoadVersion++;
         SelectedDetail = null;
         CashReceivedText = "";
+    }
+
+    partial void OnSelectedSalesEntryListingChanged(ListingRow? value)
+    {
+        SalesEntryMessage = null;
+        SalesEntryCashText = "";
+        _ = LoadSalesEntryDetailAsync(value);
     }
 
     partial void OnReceiptSearchChanged(string value)
@@ -237,6 +250,10 @@ public partial class MainViewModel : ViewModelBase
         {
             var all = await _listingService.GetListingsAsync();
             _allListingRows = all;
+            var selectedIncoming = SelectedSalesEntryListing?.ReceiptNumber;
+            Replace(SalesEntryListings, all.Where(x => x.CashierDecision == "Pending").OrderByDescending(x => x.TransactionDate));
+            SelectedSalesEntryListing = SalesEntryListings.FirstOrDefault(x => x.ReceiptNumber == selectedIncoming)
+                ?? SalesEntryListings.FirstOrDefault();
             ApplyListingFilter();
             ApplyRecentListingFilter();
             ApplyAwaitingPaymentFilter();
@@ -256,6 +273,43 @@ public partial class MainViewModel : ViewModelBase
         {
             StatusMessage = $"Could not load the local database: {ex.Message}";
         }
+    }
+
+    private async Task LoadSalesEntryDetailAsync(ListingRow? row)
+    {
+        if (row is null) { SelectedDetail = null; return; }
+        try { SelectedDetail = await _listingService.FindByReceiptAsync(row.ReceiptNumber); }
+        catch (Exception ex) { SalesEntryMessage = $"Could not read listing: {ex.Message}"; }
+    }
+
+    [RelayCommand]
+    private async Task ApproveSalesEntryCashAsync()
+    {
+        var row = SelectedSalesEntryListing;
+        if (row is null) { SalesEntryMessage = "Select an incoming listing first."; return; }
+        if (!TryMoney(SalesEntryCashText, out var amount) || amount <= 0) { SalesEntryMessage = "Enter a positive cash amount."; return; }
+        try
+        {
+            var result = await _paymentService.DecideMobileListingAsync(row.ReceiptNumber, "cash", amount, CashierId);
+            SalesEntryMessage = $"Cash approved. Applied {Currency(result.AmountApplied)}; change {Currency(result.Change)}; remaining {Currency(result.RemainingBalance)}.";
+            await RefreshAllAsync();
+            PaymentReceiptText = $"CITY FISH LANDING TERMINAL{Environment.NewLine}LISTING PAYMENT{Environment.NewLine}Receipt: {result.ReceiptNumber}{Environment.NewLine}Customer: {result.BuyerName}{Environment.NewLine}Reference: {result.PaymentReference}{Environment.NewLine}Applied: ₱{result.AmountApplied:N2}{Environment.NewLine}Change: ₱{result.Change:N2}{Environment.NewLine}Remaining balance: ₱{result.RemainingBalance:N2}{Environment.NewLine}{Environment.NewLine}DEMO RECEIPT • NOT VALID FOR TERMINAL OPERATIONS";
+        }
+        catch (Exception ex) { SalesEntryMessage = ex.Message; }
+    }
+
+    [RelayCommand]
+    private async Task ApproveSalesEntryCreditAsync()
+    {
+        var row = SelectedSalesEntryListing;
+        if (row is null) { SalesEntryMessage = "Select an incoming listing first."; return; }
+        try
+        {
+            var result = await _paymentService.DecideMobileListingAsync(row.ReceiptNumber, "credit", 0, CashierId);
+            SalesEntryMessage = $"Customer credit approved. Outstanding balance: {Currency(result.RemainingBalance)}.";
+            await RefreshAllAsync();
+        }
+        catch (Exception ex) { SalesEntryMessage = ex.Message; }
     }
 
     [RelayCommand]

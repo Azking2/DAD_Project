@@ -36,6 +36,8 @@ public sealed class SaleTransaction
     public string ListerId { get; set; } = "";
     public Employee Lister { get; set; } = null!;
     public string SaleType { get; set; } = "retail";
+    public string? RequestedPaymentType { get; set; }
+    public string? CashierDecision { get; set; }
     public string SellerSource { get; set; } = "terminal";
     public string? ByahedorId { get; set; }
     public DateTime TransactionDate { get; set; }
