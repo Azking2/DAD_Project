@@ -14,6 +14,12 @@ The intended demo relationship is:
 
 The DAD app does not copy or connect to the terminal's proprietary production software/database. It models a limited workflow based on the materials our team provided. The database uses fictional demo customers and transactions.
 
+### Connected MAD–DAD architecture
+
+The diagram shows how the MAD Android app and DAD desktop app exchange listings and related data through the classroom development API and shared SQLite database.
+
+![Architecture diagram showing the MAD Android app communicating with the DAD desktop app through the development API and shared SQLite database](docs/architecture/listlink-mad-dad-architecture.png)
+
 ## 2. What materials informed the project
 
 The team supplied these materials during the work:
