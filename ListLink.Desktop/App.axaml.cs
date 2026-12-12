@@ -11,6 +11,7 @@ namespace ListLink.Desktop;
 public partial class App : Application
 {
     public static IServiceProvider Services { get; set; } = null!;
+    public static string MobileApiStatus { get; set; } = "Mobile API: disabled";
     public static WebApplication? MobileApi { get; set; }
 
     public override void Initialize() => AvaloniaXamlLoader.Load(this);

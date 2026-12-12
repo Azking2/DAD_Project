@@ -114,7 +114,7 @@ The test suite currently has **13 passing tests**, including full and partial pa
 
 ## 7. Optional development API for the MAD demo
 
-For an Android emulator or USB debugging phone, run `Start-ConnectedDemo.ps1` in the MAD project to launch both apps with matching settings. The desktop API is **off by default** when starting the desktop alone. When enabled, it writes accepted mobile listings to the same SQLite file the desktop uses, so the cashier listing queue can display them.
+For an Android emulator or USB debugging phone, run `Start-ConnectedDemo.ps1` in the MAD project to launch both apps with matching settings. Double-clicking the Windows cashier starts the API on `127.0.0.1:5097` using the saved per-user Android pairing key. Pair the emulator once with the MAD launcher. After pairing, the cashier and Landing Ledger can start in either order. Set `LISTLINK_ENABLE_MOBILE_API=false` for desktop-only use. When enabled, it writes accepted mobile listings to the same SQLite file the desktop uses, so the cashier listing queue can display them.
 
 From a Windows Command Prompt, set environment values in that command window before starting the development app:
 
@@ -176,6 +176,10 @@ Before changing the app:
 ### Copy/paste context for an AI assistant
 
 > You are helping our team modify the ListLink DAD project in this repository. Read `README.md` and the relevant files in `docs/` before editing. This is a classroom cashier-side desktop prototype related to our City Fish Landing Terminal mobile-integration capstone; it is not the terminal's production application. Current stack: C#/.NET 10, Avalonia, MVVM, EF Core 10, SQLite, xUnit. Preserve the two main workflows—receive payment for a listing and collect customer credit oldest-first—and keep balances derived from item totals minus payment records. Keep the familiar legacy desktop look based on our interview screenshots: menu bar, toolbar, left module navigation, pale-blue/gray panels, compact forms, and transaction grids. Use only fictional demo data. The reconciliation sheet has not been approved by our instructor; do not present assumptions as approved requirements. The optional mobile API is a development-only HTTP bridge documented in `docs/mobile-api-contract.md` and is wired to the companion MAD app. Before making changes, inspect the current source and tests; make the smallest coherent change, update docs/tests as needed, and explain any assumptions or scope changes.
+
+## Searching during the cashier demonstration
+
+In Lister listings, enter a receipt number, buyer name, buyer ID or fish name. Results update as you type. Press **Enter** or click the **Search** icon beside the field to apply the current search. A single result is selected automatically. Change the status dropdown to narrow results, or clear the search and choose **All** to see the full queue again. Receive payment, Customer credit and Customers support the same search controls for their respective lists. The toolbar **Refresh** reloads the database and keeps the active search.
 
 ## 10. Current handoff status
 

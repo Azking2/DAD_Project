@@ -1,6 +1,6 @@
 # Mobile API contract — ListLink DAD demo
 
-This is a development bridge used by the companion MAD Flutter app, not a production service. Enable only for a controlled class demo. API is disabled unless `LISTLINK_ENABLE_MOBILE_API=true`; configure `LISTLINK_MOBILE_API_KEY` and have the mobile client send header `X-ListLink-Api-Key`. The desktop and API use the same `LISTLINK_DB_PATH` (or the default LocalAppData SQLite file).
+This is a development bridge used by the companion MAD Flutter app, not a production service. The cashier enables its loopback endpoint by default. It shares the pairing key in `%LOCALAPPDATA%\ListLinkDAD\android-pairing-5097.json` with the MAD launcher. Mobile requests send `X-ListLink-Api-Key`. Set `LISTLINK_ENABLE_MOBILE_API=false` to disable the API. A LAN endpoint requires an explicitly configured `LISTLINK_MOBILE_API_KEY`. The desktop and API use the same `LISTLINK_DB_PATH` (or the default LocalAppData SQLite file).
 
 ## Endpoints
 

@@ -42,6 +42,20 @@ public sealed class PaymentServiceTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task FullPaymentKeepsReceiptAfterPaidRowLeavesQueue()
+    {
+        var vm = new ListLink.Desktop.ViewModels.MainViewModel(_listings, _payments);
+        await vm.NavigateCommand.ExecuteAsync("2");
+        vm.PaymentListingQuery = "R-1001";
+        await WaitUntilAsync(() => vm.SelectedDetail?.Summary.ReceiptNumber == "R-1001");
+        vm.CashReceivedText = vm.SelectedDetail!.Summary.Balance.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        await vm.SavePaymentCommand.ExecuteAsync(null);
+        Assert.Empty(vm.AwaitingPaymentListings);
+        Assert.Contains("R-1001", vm.PaymentReceiptText);
+        Assert.Contains("Saved", vm.PaymentMessage);
+    }
+
+    [Fact]
     public async Task SummaryIgnoresListingFilter()
     {
         var vm = new ListLink.Desktop.ViewModels.MainViewModel(_listings, _payments);
@@ -51,6 +65,43 @@ public sealed class PaymentServiceTests : IAsyncLifetime
         await vm.NavigateCommand.ExecuteAsync("4");
         Assert.True(vm.GrossSales > 0);
         Assert.Equal(vm.GrossSales, vm.Listings.Sum(x => x.Total));
+    }
+
+    [Fact]
+    public async Task ReceiptSearchSelectsMatchingBuyerAndStatusAppliesImmediately()
+    {
+        var vm = new ListLink.Desktop.ViewModels.MainViewModel(_listings, _payments);
+        await vm.NavigateCommand.ExecuteAsync("1");
+        vm.ListingQuery = " r-1001 ";
+        vm.SearchCommand.Execute(null);
+        Assert.Equal("BUY-1042", Assert.Single(vm.Listings).BuyerId);
+        Assert.Equal("R-1001", vm.SelectedListing?.ReceiptNumber);
+        vm.ListingFilterChoice = "Paid";
+        Assert.Empty(vm.Listings);
+        Assert.Null(vm.SelectedListing);
+        vm.ListingFilterChoice = "All";
+        vm.PaymentListingQuery = "previous unrelated receipt";
+        await vm.OpenSelectedForPaymentCommand.ExecuteAsync(null);
+        Assert.Equal("R-1001", vm.SelectedDetail?.Summary.ReceiptNumber);
+    }
+
+    [Fact]
+    public async Task CustomerSearchSurvivesRefreshAndCreditSearchClearsOldTender()
+    {
+        var vm = new ListLink.Desktop.ViewModels.MainViewModel(_listings, _payments);
+        await vm.NavigateCommand.ExecuteAsync("5");
+        vm.CustomerQuery = " 1058 ";
+        await vm.RefreshAllCommand.ExecuteAsync(null);
+        Assert.Equal("BUY-1058", Assert.Single(vm.Customers).Id);
+        vm.CustomerQuery = "";
+        Assert.Equal(3, vm.Customers.Count);
+        await vm.NavigateCommand.ExecuteAsync("3");
+        vm.CustomerCreditQuery = "1042";
+        vm.CreditCashText = "500";
+        vm.CustomerCreditQuery = " 1058 ";
+        Assert.Equal("BUY-1058", Assert.Single(vm.CreditCustomers).CustomerId);
+        Assert.Equal("", vm.CreditCashText);
+        Assert.All(vm.CreditListings, row => Assert.Equal("BUY-1058", row.BuyerId));
     }
 
     [Fact]

@@ -24,10 +24,25 @@ internal sealed class Program
         using (var db = App.Services.GetRequiredService<IDbContextFactory<TerminalDbContext>>().CreateDbContext())
             DatabaseInitializer.InitializeAsync(db).GetAwaiter().GetResult();
 
-        if (string.Equals(Environment.GetEnvironmentVariable("LISTLINK_ENABLE_MOBILE_API"), "true", StringComparison.OrdinalIgnoreCase))
+        var enabled = Environment.GetEnvironmentVariable("LISTLINK_ENABLE_MOBILE_API");
+        if (enabled is null || string.Equals(enabled, "true", StringComparison.OrdinalIgnoreCase))
         {
-            var url = Environment.GetEnvironmentVariable("LISTLINK_API_URL") ?? "http://0.0.0.0:5097";
-            App.MobileApi = MobileApiHost.StartAsync(databasePath, url).GetAwaiter().GetResult();
+            try
+            {
+                var url = Environment.GetEnvironmentVariable("LISTLINK_API_URL") ?? "http://127.0.0.1:5097";
+                var key = Environment.GetEnvironmentVariable("LISTLINK_MOBILE_API_KEY");
+                if (string.IsNullOrWhiteSpace(key))
+                {
+                    var folder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "ListLinkDAD");
+                    key = MobilePairing.LoadOrCreateKey(folder, new Uri(url));
+                }
+                App.MobileApi = MobileApiHost.StartAsync(databasePath, url, configuredKey: key).GetAwaiter().GetResult();
+                App.MobileApiStatus = $"Mobile API: listening on {url}";
+            }
+            catch (Exception error)
+            {
+                App.MobileApiStatus = $"Mobile API unavailable: {error.GetBaseException().Message}";
+            }
         }
 
         BuildAvaloniaApp().StartWithClassicDesktopLifetime(args);

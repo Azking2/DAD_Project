@@ -150,8 +150,12 @@
           <!-- Lister listings -->
           <StackPanel Grid.Row="1" IsVisible="{Binding IsListings}" Spacing="14">
             <Border Classes="card"><StackPanel Spacing="12">
-              <Grid ColumnDefinitions="*,Auto"><StackPanel Spacing="3"><TextBlock Classes="section-title" Text="Lister listings"/><TextBlock Classes="muted" Text="Search receipt, buyer ID or fish. Items and prices are read-only to the cashier." FontSize="11"/></StackPanel><Button Grid.Column="1" Classes="secondary" Content="Refresh" Command="{Binding RefreshAllCommand}" VerticalAlignment="Center"/></Grid>
-              <Grid ColumnDefinitions="*,220" ColumnSpacing="10"><TextBox Classes="field" PlaceholderText="Search listings…" Text="{Binding ListingQuery, Mode=TwoWay}"/><ComboBox Grid.Column="1" Classes="field" ItemsSource="{Binding FilterChoices}" SelectedItem="{Binding ListingFilterChoice, Mode=TwoWay}"/></Grid>
+              <Grid ColumnDefinitions="*,Auto"><StackPanel Spacing="3"><TextBlock Classes="section-title" Text="Lister listings"/><TextBlock Classes="muted" Text="Search by receipt, buyer name, buyer ID or fish. Items and prices are read-only to the cashier." FontSize="11"/></StackPanel><TextBlock Grid.Column="1" VerticalAlignment="Center" Text="{Binding Listings.Count, StringFormat='Matches: {0}'}"/></Grid>
+              <Grid ColumnDefinitions="*,Auto,180" ColumnSpacing="10"><TextBox Classes="field" PlaceholderText="Receipt, buyer or fish…" Text="{Binding ListingQuery, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}">
+                  <TextBox.KeyBindings><KeyBinding Gesture="Enter" Command="{Binding SearchCommand}"/></TextBox.KeyBindings>
+                </TextBox><Button Grid.Column="1" Classes="secondary" Command="{Binding SearchCommand}" AutomationProperties.Name="Search listings" ToolTip.Tip="Search listings (Enter)">
+                  <StackPanel Orientation="Horizontal" Spacing="5"><PathIcon Width="14" Height="14" Data="M10,2 A8,8 0 1 0 15,16.25 L20.75,22 L22,20.75 L16.25,15 A8,8 0 0 0 10,2 Z M10,4 A6,6 0 1 1 10,16 A6,6 0 0 1 10,4 Z"/><TextBlock Text="Search"/></StackPanel>
+                </Button><ComboBox Grid.Column="2" Classes="field" ItemsSource="{Binding FilterChoices}" SelectedItem="{Binding ListingFilterChoice, Mode=TwoWay}"/></Grid>
               <DataGrid ItemsSource="{Binding Listings}" IsReadOnly="True" AutoGenerateColumns="False" Height="500" SelectedItem="{Binding SelectedListing}">
                 <DataGrid.Columns>
                   <DataGridTextColumn Header="Receipt no." Binding="{Binding ReceiptNumber}" Width="180"/>
@@ -174,7 +178,11 @@
             <StackPanel Spacing="14">
               <Border Classes="card"><StackPanel Spacing="11">
                 <StackPanel Spacing="3"><TextBlock Classes="section-title" Text="Listings awaiting payment"/><TextBlock Classes="muted" Text="Select a receipt to review the buyer, amount, and balance. Search by buyer or receipt." FontSize="11"/></StackPanel>
-                <Grid ColumnDefinitions="*,190" ColumnSpacing="9"><TextBox Classes="field" PlaceholderText="Search buyer or receipt…" Text="{Binding PaymentListingQuery, Mode=TwoWay}"/><ComboBox Grid.Column="1" Classes="field" ItemsSource="{Binding PaymentListingFilterChoices}" SelectedItem="{Binding PaymentListingFilterChoice, Mode=TwoWay}"/></Grid>
+                <Grid ColumnDefinitions="*,Auto,150" ColumnSpacing="9"><TextBox Classes="field" PlaceholderText="Buyer or receipt…" Text="{Binding PaymentListingQuery, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}">
+                  <TextBox.KeyBindings><KeyBinding Gesture="Enter" Command="{Binding SearchCommand}"/></TextBox.KeyBindings>
+                </TextBox><Button Grid.Column="1" Classes="secondary" Command="{Binding SearchCommand}" AutomationProperties.Name="Search unpaid listings" ToolTip.Tip="Search unpaid listings (Enter)">
+                  <StackPanel Orientation="Horizontal" Spacing="5"><PathIcon Width="14" Height="14" Data="M10,2 A8,8 0 1 0 15,16.25 L20.75,22 L22,20.75 L16.25,15 A8,8 0 0 0 10,2 Z M10,4 A6,6 0 1 1 10,16 A6,6 0 0 1 10,4 Z"/><TextBlock Text="Search"/></StackPanel>
+                </Button><ComboBox Grid.Column="2" Classes="field" ItemsSource="{Binding PaymentListingFilterChoices}" SelectedItem="{Binding PaymentListingFilterChoice, Mode=TwoWay}"/></Grid>
                 <DataGrid ItemsSource="{Binding AwaitingPaymentListings}" SelectedItem="{Binding SelectedPaymentListing, Mode=TwoWay}" IsReadOnly="True" AutoGenerateColumns="False" Height="225">
                   <DataGrid.Columns><DataGridTextColumn Header="Buyer" Binding="{Binding BuyerName}" Width="*"/><DataGridTextColumn Header="Receipt" Binding="{Binding ReceiptNumber}" Width="165"/><DataGridTextColumn Header="Date" Binding="{Binding TransactionDate, StringFormat='{}{0:MMM d, yyyy h:mm tt}'}" Width="145"/><DataGridTextColumn Header="Balance" Binding="{Binding Balance, StringFormat='₱{0:N2}'}" Width="100"/></DataGrid.Columns>
                 </DataGrid>
@@ -212,7 +220,11 @@
           <!-- Customer credit -->
           <Grid Grid.Row="1" IsVisible="{Binding IsCustomerCredit}" ColumnDefinitions="1.05*,1.35*" ColumnSpacing="15">
             <StackPanel Spacing="14">
-              <Border Classes="card"><StackPanel Spacing="12"><StackPanel Spacing="3"><TextBlock Classes="section-title" Text="Customers with credit"/><TextBlock Classes="muted" Text="Select a buyer to view unpaid listings." FontSize="11"/></StackPanel><TextBox Classes="field" PlaceholderText="Search buyer name or ID" Text="{Binding CustomerCreditQuery, Mode=TwoWay}"/><Button Classes="secondary" Content="Refresh customers" Command="{Binding RefreshCreditCommand}" HorizontalAlignment="Left"/><DataGrid ItemsSource="{Binding CreditCustomers}" SelectedItem="{Binding SelectedCreditCustomer, Mode=TwoWay}" IsReadOnly="True" AutoGenerateColumns="False" Height="430"><DataGrid.Columns><DataGridTextColumn Header="Buyer" Binding="{Binding CustomerName}" Width="*"/><DataGridTextColumn Header="Open" Binding="{Binding OpenListings}" Width="58"/><DataGridTextColumn Header="Owed" Binding="{Binding TotalOwed}" Width="110"/></DataGrid.Columns></DataGrid></StackPanel></Border>
+              <Border Classes="card"><StackPanel Spacing="12"><StackPanel Spacing="3"><TextBlock Classes="section-title" Text="Customers with credit"/><TextBlock Classes="muted" Text="Select a buyer to view unpaid listings." FontSize="11"/></StackPanel><Grid ColumnDefinitions="*,Auto" ColumnSpacing="8"><TextBox Classes="field" PlaceholderText="Buyer name or ID…" Text="{Binding CustomerCreditQuery, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}">
+                  <TextBox.KeyBindings><KeyBinding Gesture="Enter" Command="{Binding SearchCommand}"/></TextBox.KeyBindings>
+                </TextBox><Button Grid.Column="1" Classes="secondary" Command="{Binding SearchCommand}" AutomationProperties.Name="Search credit customers" ToolTip.Tip="Search credit customers (Enter)">
+                  <StackPanel Orientation="Horizontal" Spacing="5"><PathIcon Width="14" Height="14" Data="M10,2 A8,8 0 1 0 15,16.25 L20.75,22 L22,20.75 L16.25,15 A8,8 0 0 0 10,2 Z M10,4 A6,6 0 1 1 10,16 A6,6 0 0 1 10,4 Z"/><TextBlock Text="Search"/></StackPanel>
+                </Button></Grid><DataGrid ItemsSource="{Binding CreditCustomers}" SelectedItem="{Binding SelectedCreditCustomer, Mode=TwoWay}" IsReadOnly="True" AutoGenerateColumns="False" Height="430"><DataGrid.Columns><DataGridTextColumn Header="Buyer" Binding="{Binding CustomerName}" Width="*"/><DataGridTextColumn Header="Open" Binding="{Binding OpenListings}" Width="58"/><DataGridTextColumn Header="Owed" Binding="{Binding TotalOwed}" Width="110"/></DataGrid.Columns></DataGrid></StackPanel></Border>
             </StackPanel>
             <StackPanel Grid.Column="1" Spacing="14">
               <Border Classes="card"><StackPanel Spacing="12"><TextBlock Classes="section-title" Text="Unpaid listings"/><Grid ColumnDefinitions="*,Auto"><StackPanel Spacing="3"><TextBlock Text="{Binding SelectedCreditCustomer.CustomerName}" FontSize="16" FontWeight="SemiBold"/><TextBlock Classes="muted" Text="{Binding SelectedCreditCustomer.CustomerId}" FontSize="11"/></StackPanel><TextBlock Grid.Column="1" Text="{Binding SelectedCreditCustomer.TotalOwed, StringFormat='₱{0:N2}'}" FontSize="22" FontWeight="Bold" Foreground="#C67A36" VerticalAlignment="Center"/></Grid><DataGrid ItemsSource="{Binding CreditListings}" IsReadOnly="True" AutoGenerateColumns="False" Height="240"><DataGrid.Columns><DataGridTextColumn Header="Receipt" Binding="{Binding ReceiptNumber}" Width="170"/><DataGridTextColumn Header="Date" Binding="{Binding TransactionDate}" Width="140"/><DataGridTextColumn Header="Sale" Binding="{Binding SaleType}" Width="85"/><DataGridTextColumn Header="Balance" Binding="{Binding Balance}" Width="110"/></DataGrid.Columns></DataGrid></StackPanel></Border>
@@ -234,10 +246,14 @@
                   <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
                     <Button Classes="primary" Content="Add customer" Click="OnAddCustomer"/>
                     <Button Classes="secondary" Content="Edit selected" IsEnabled="{Binding CanEditSelectedCustomer}" Click="OnEditCustomer"/>
-                    <Button Classes="secondary" Content="Refresh" Command="{Binding SearchCustomersCommand}"/>
+                    <TextBlock VerticalAlignment="Center" Text="{Binding Customers.Count, StringFormat='Matches: {0}'}"/>
                   </StackPanel>
                 </Grid>
-                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="9"><TextBox Classes="field" PlaceholderText="Search name or buyer ID" Text="{Binding CustomerQuery, Mode=TwoWay}"/><TextBlock Grid.Column="1" Text="Balance is calculated from saved listings and payments." VerticalAlignment="Center" FontSize="11" Classes="muted"/></Grid>
+                <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="9"><TextBox Classes="field" PlaceholderText="Customer name or buyer ID…" Text="{Binding CustomerQuery, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}">
+                  <TextBox.KeyBindings><KeyBinding Gesture="Enter" Command="{Binding SearchCommand}"/></TextBox.KeyBindings>
+                </TextBox><Button Grid.Column="1" Classes="secondary" Command="{Binding SearchCommand}" AutomationProperties.Name="Search customers" ToolTip.Tip="Search customers (Enter)">
+                  <StackPanel Orientation="Horizontal" Spacing="5"><PathIcon Width="14" Height="14" Data="M10,2 A8,8 0 1 0 15,16.25 L20.75,22 L22,20.75 L16.25,15 A8,8 0 0 0 10,2 Z M10,4 A6,6 0 1 1 10,16 A6,6 0 0 1 10,4 Z"/><TextBlock Text="Search"/></StackPanel>
+                </Button><TextBlock Grid.Column="2" Text="Balance is calculated from saved listings and payments." VerticalAlignment="Center" FontSize="11" Classes="muted"/></Grid>
                 <DataGrid ItemsSource="{Binding Customers}" SelectedItem="{Binding SelectedCustomer, Mode=TwoWay}" IsReadOnly="True" AutoGenerateColumns="False" Height="570">
                   <DataGrid.Columns>
                     <DataGridTextColumn Header="Buyer ID" Binding="{Binding Id}" Width="130"/>

@@ -17,14 +17,14 @@ public static class MobileApiHost
 {
     public static event Action? ListingSaved;
 
-    public static async Task<WebApplication> StartAsync(string databasePath, string url, CancellationToken cancellationToken = default)
+    public static async Task<WebApplication> StartAsync(string databasePath, string url, CancellationToken cancellationToken = default, string? configuredKey = null)
     {
         var builder = WebApplication.CreateBuilder(new WebApplicationOptions { ApplicationName = typeof(MobileApiHost).Assembly.FullName });
         builder.WebHost.UseUrls(url);
         var connectionString = $"Data Source={databasePath};Default Timeout=15;Pooling=True";
         builder.Services.AddDbContextFactory<TerminalDbContext>(options => options.UseSqlite(connectionString));
         var app = builder.Build();
-        var apiKey = Environment.GetEnvironmentVariable("LISTLINK_MOBILE_API_KEY");
+        var apiKey = configuredKey ?? Environment.GetEnvironmentVariable("LISTLINK_MOBILE_API_KEY");
 
         app.MapGet("/health", () => Results.Ok(new { status = "ready", mode = "development", productionConnected = false }));
         app.MapGet("/api/v1/mobile/buyers", async (HttpRequest request, IDbContextFactory<TerminalDbContext> factory, string? query) =>

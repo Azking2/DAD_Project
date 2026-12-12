@@ -29,7 +29,12 @@ public sealed class ListingService(IDbContextFactory<TerminalDbContext> contextF
             .Include(x => x.Customer).Include(x => x.Lister).Include(x => x.Items).ThenInclude(i => i.FishItem)
             .Include(x => x.Payments)
             .OrderByDescending(x => x.TransactionDate).ToListAsync(cancellationToken);
-        var rows = entities.Select(ToRow).AsEnumerable();
+        return FilterListings(entities.Select(ToRow), query, filter, from, through);
+    }
+
+    public static IReadOnlyList<ListingRow> FilterListings(IEnumerable<ListingRow> rows, string? query, ListingFilter filter,
+        DateTime? from = null, DateTime? through = null)
+    {
         if (!string.IsNullOrWhiteSpace(query))
         {
             var needle = query.Trim();

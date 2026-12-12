@@ -72,8 +72,13 @@ public partial class MainWindow : Window
         var selected = vm.IsDashboard ? vm.SelectedDashboardListing : vm.SelectedListing;
         if (selected is null || selected.Balance <= 0) return;
         var confirmation = new ReceivePaymentConfirmationWindow(selected);
-        if (await confirmation.ShowDialog<bool>(this))
-            await vm.OpenSelectedForPaymentCommand.ExecuteAsync(null);
+        if (!await confirmation.ShowDialog<bool>(this)) return;
+        if ((vm.IsDashboard ? vm.SelectedDashboardListing : vm.SelectedListing)?.Id != selected.Id)
+        {
+            vm.StatusMessage = "The selection changed. Select the receipt again before receiving payment.";
+            return;
+        }
+        await vm.OpenSelectedForPaymentCommand.ExecuteAsync(null);
     }
 
     public MainWindow()

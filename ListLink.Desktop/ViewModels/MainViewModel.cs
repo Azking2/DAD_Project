@@ -75,8 +75,10 @@ public partial class MainViewModel : ViewModelBase
     public bool CanEditSelectedCustomer => SelectedCustomer is not null;
     public bool CanReceivePaymentFromSelection => (IsDashboard ? SelectedDashboardListing : SelectedListing)?.Balance > 0;
     private IReadOnlyList<ListingRow> _allListingRows = [];
+    private IReadOnlyList<Customer> _allCustomers = [];
     private int _dashboardDetailLoadVersion;
     private int _paymentDetailLoadVersion;
+    private Task _paymentDetailLoad = Task.CompletedTask;
 
     public decimal PaymentAppliedPreview => TryMoney(CashReceivedText, out var amount) && SelectedDetail is not null
         ? Math.Min(amount, SelectedDetail.Summary.Balance) : 0;
@@ -91,8 +93,7 @@ public partial class MainViewModel : ViewModelBase
 
     public async Task InitializeAsync()
     {
-        MobileApiLabel = string.Equals(Environment.GetEnvironmentVariable("LISTLINK_ENABLE_MOBILE_API"), "true", StringComparison.OrdinalIgnoreCase)
-            ? "Mobile API: development endpoint enabled" : "Mobile API: disabled";
+        MobileApiLabel = App.MobileApiStatus;
         await RefreshAllAsync();
     }
 
@@ -151,7 +152,7 @@ public partial class MainViewModel : ViewModelBase
     {
         if (value is not null)
         {
-            _ = LoadPaymentListingDetailAsync(value);
+            _paymentDetailLoad = LoadPaymentListingDetailAsync(value);
             return;
         }
         _paymentDetailLoadVersion++;
@@ -192,11 +193,41 @@ public partial class MainViewModel : ViewModelBase
         foreach (var payment in value.Payments) DetailPayments.Add(payment);
     }
 
-    partial void OnSelectedCreditCustomerChanged(CreditCustomerRow? value)
+    partial void OnSelectedCreditCustomerChanged(CreditCustomerRow? oldValue, CreditCustomerRow? newValue)
     {
+        if (oldValue?.CustomerId != newValue?.CustomerId) CreditCashText = "";
         OnPropertyChanged(nameof(CreditChangePreview));
         OnPropertyChanged(nameof(CreditAppliedPreview));
-        _ = LoadCreditListingsAsync();
+        ApplyCreditListings();
+    }
+
+    partial void OnListingQueryChanged(string value) => ApplyListingFilter();
+    partial void OnListingFilterChoiceChanged(string value) => ApplyListingFilter();
+    partial void OnCustomerCreditQueryChanged(string value) => ApplyCreditCustomerFilter();
+    partial void OnCustomerQueryChanged(string value) => ApplyCustomerFilter();
+
+    [RelayCommand]
+    private void Search()
+    {
+        if (IsListings) ApplyListingFilter();
+        else if (IsCustomers) ApplyCustomerFilter();
+        else if (IsCustomerCredit) ApplyCreditCustomerFilter();
+        else if (IsReceivePayment) ApplyAwaitingPaymentFilter();
+    }
+
+    private void ApplyListingFilter()
+    {
+        var filter = ListingFilterChoice switch
+        {
+            "Awaiting payment" => ListingFilter.Awaiting,
+            "On credit" => ListingFilter.OnCredit,
+            "Paid" => ListingFilter.Paid,
+            _ => ListingFilter.All
+        };
+        var id = SelectedListing?.Id;
+        var rows = IsListings ? ListingService.FilterListings(_allListingRows, ListingQuery, filter) : _allListingRows;
+        Replace(Listings, rows);
+        SelectedListing = Listings.FirstOrDefault(row => row.Id == id) ?? (Listings.Count == 1 ? Listings[0] : null);
     }
 
     [RelayCommand]
@@ -204,17 +235,9 @@ public partial class MainViewModel : ViewModelBase
     {
         try
         {
-            var filter = ListingFilterChoice switch
-            {
-                "Awaiting payment" => ListingFilter.Awaiting,
-                "On credit" => ListingFilter.OnCredit,
-                "Paid" => ListingFilter.Paid,
-                _ => ListingFilter.All
-            };
             var all = await _listingService.GetListingsAsync();
             _allListingRows = all;
-            var rows = IsListings ? await _listingService.GetListingsAsync(ListingQuery, filter) : all;
-            Replace(Listings, rows);
+            ApplyListingFilter();
             ApplyRecentListingFilter();
             ApplyAwaitingPaymentFilter();
             GrossSales = all.Sum(x => x.Total);
@@ -223,8 +246,10 @@ public partial class MainViewModel : ViewModelBase
             OpenListingsCount = all.Count(x => x.Balance > 0);
             var buyers = await _listingService.GetCustomersAsync();
             ActiveBuyersCount = buyers.Count;
-            Replace(Customers, buyers);
-            await LoadCreditCustomersAsync(all, buyers);
+            _allCustomers = buyers;
+            ApplyCustomerFilter();
+            ApplyCreditCustomerFilter();
+            ApplyCreditListings();
             StatusMessage = $"Refreshed {DateTime.Now:t}. {all.Count} demo listings loaded from the local database.";
         }
         catch (Exception ex)
@@ -255,10 +280,11 @@ public partial class MainViewModel : ViewModelBase
         if (selected is null || selected.Balance <= 0) return;
         SelectedPage = 2;
         PageTitle = "Receive payment";
+        PaymentListingQuery = "";
         PaymentListingFilterChoice = "All unpaid";
         ApplyAwaitingPaymentFilter();
         SelectedPaymentListing = AwaitingPaymentListings.FirstOrDefault(x => x.ReceiptNumber == selected.ReceiptNumber);
-        if (SelectedPaymentListing is null) await LoadPaymentListingDetailAsync(selected);
+        await _paymentDetailLoad;
     }
 
     [RelayCommand]
@@ -269,16 +295,14 @@ public partial class MainViewModel : ViewModelBase
         try
         {
             var outcome = await _paymentService.ReceivePaymentAsync(SelectedDetail.Summary.ReceiptNumber, amount, CashierId);
-            PaymentReceiptText = BuildReceipt(outcome, "LISTING PAYMENT");
-            PaymentMessage = $"Saved {Currency(outcome.AmountApplied)} against {outcome.ReceiptNumber}.";
             await SearchReceiptAsync();
             await RefreshAllAsync();
+            PaymentReceiptText = BuildReceipt(outcome, "LISTING PAYMENT");
+            PaymentMessage = $"Saved {Currency(outcome.AmountApplied)} against {outcome.ReceiptNumber}.";
         }
         catch (Exception ex) { PaymentMessage = ex.Message; }
     }
 
-    [RelayCommand]
-    private async Task RefreshCreditAsync() => await RefreshAllAsync();
 
     [RelayCommand]
     private async Task CollectCreditAsync()
@@ -294,7 +318,7 @@ public partial class MainViewModel : ViewModelBase
             CreditCashText = "";
             await RefreshAllAsync();
             SelectedCreditCustomer = CreditCustomers.FirstOrDefault(x => x.CustomerId == customerId);
-            await LoadCreditListingsAsync();
+            ApplyCreditListings();
         }
         catch (Exception ex) { CreditMessage = ex.Message; }
     }
@@ -302,13 +326,17 @@ public partial class MainViewModel : ViewModelBase
     [RelayCommand]
     private async Task SearchCustomersAsync()
     {
-        try
-        {
-            var oldId = SelectedCustomer?.Id;
-            Replace(Customers, await _listingService.GetCustomersAsync(CustomerQuery));
-            SelectedCustomer = Customers.FirstOrDefault(x => x.Id == oldId) ?? Customers.FirstOrDefault();
-        }
-        catch (Exception ex) { StatusMessage = ex.Message; }
+        _allCustomers = await _listingService.GetCustomersAsync();
+        ApplyCustomerFilter();
+    }
+
+    private void ApplyCustomerFilter()
+    {
+        var id = SelectedCustomer?.Id;
+        var query = CustomerQuery.Trim();
+        Replace(Customers, _allCustomers.Where(c => c.Name.Contains(query, StringComparison.OrdinalIgnoreCase)
+            || c.Id.Contains(query, StringComparison.OrdinalIgnoreCase)));
+        SelectedCustomer = Customers.FirstOrDefault(x => x.Id == id) ?? Customers.FirstOrDefault();
     }
 
     private async Task LoadDashboardListingDetailAsync(ListingRow? row)
@@ -386,31 +414,28 @@ public partial class MainViewModel : ViewModelBase
             ?? AwaitingPaymentListings.FirstOrDefault();
     }
 
-    private async Task LoadCreditCustomersAsync(IReadOnlyList<ListingRow> listings, IReadOnlyList<Customer> customers)
+    private void ApplyCreditCustomerFilter()
     {
-        var rows = listings.Where(x => x.Balance > 0).GroupBy(x => x.BuyerId)
+        var query = CustomerCreditQuery.Trim();
+        var rows = _allListingRows.Where(x => x.Balance > 0).GroupBy(x => x.BuyerId)
             .Select(group =>
             {
-                var customer = customers.FirstOrDefault(c => c.Id == group.Key);
+                var customer = _allCustomers.FirstOrDefault(c => c.Id == group.Key);
                 return new CreditCustomerRow(group.Key, customer?.Name ?? group.First().BuyerName, group.Count(), group.Sum(x => x.Balance), customer?.CreditVerified ?? false, customer?.Address ?? "");
             }).Where(c => string.IsNullOrWhiteSpace(CustomerCreditQuery)
-                || c.CustomerName.Contains(CustomerCreditQuery, StringComparison.OrdinalIgnoreCase)
-                || c.CustomerId.Contains(CustomerCreditQuery, StringComparison.OrdinalIgnoreCase))
+                || c.CustomerName.Contains(query, StringComparison.OrdinalIgnoreCase)
+                || c.CustomerId.Contains(query, StringComparison.OrdinalIgnoreCase))
             .OrderByDescending(x => x.TotalOwed).ToList();
         var oldSelection = SelectedCreditCustomer?.CustomerId;
         Replace(CreditCustomers, rows);
         SelectedCreditCustomer = rows.FirstOrDefault(x => x.CustomerId == oldSelection) ?? rows.FirstOrDefault();
     }
 
-    private async Task LoadCreditListingsAsync()
+    private void ApplyCreditListings()
     {
-        try
-        {
-            if (SelectedCreditCustomer is null) { CreditListings.Clear(); return; }
-            var rows = await _listingService.GetListingsAsync();
-            Replace(CreditListings, rows.Where(x => x.BuyerId == SelectedCreditCustomer.CustomerId && x.Balance > 0).OrderBy(x => x.TransactionDate));
-        }
-        catch (Exception ex) { CreditMessage = ex.Message; }
+        var buyer = SelectedCreditCustomer?.CustomerId;
+        Replace(CreditListings, _allListingRows.Where(row => row.BuyerId == buyer && row.Balance > 0)
+            .OrderBy(row => row.TransactionDate));
     }
 
     private static bool TryMoney(string input, out decimal value)
@@ -429,7 +454,9 @@ public partial class MainViewModel : ViewModelBase
 
     private static void Replace<T>(ObservableCollection<T> destination, IEnumerable<T> items)
     {
+        var rows = items as IReadOnlyList<T> ?? items.ToList();
+        if (destination.SequenceEqual(rows)) return;
         destination.Clear();
-        foreach (var item in items) destination.Add(item);
+        foreach (var item in rows) destination.Add(item);
     }
 }
