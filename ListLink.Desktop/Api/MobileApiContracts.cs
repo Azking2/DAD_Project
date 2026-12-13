@@ -14,6 +14,15 @@ public sealed record MobileListingRequest
     [JsonPropertyName("seller_source")] public string SellerSource { get; init; } = "terminal";
     [JsonPropertyName("byahedor_id")] public string? ByahedorId { get; init; }
     [JsonPropertyName("lister_id")] public string ListerId { get; init; } = "STAFF-L01";
+    [JsonPropertyName("items")] public List<MobileListingItemRequest> Items { get; init; } = [];
+}
+
+public sealed record MobileListingItemRequest
+{
+    [JsonPropertyName("fish_item_id")] public string FishItemId { get; init; } = "";
+    [JsonPropertyName("quantity")] public decimal Quantity { get; init; }
+    [JsonPropertyName("unit")] public string Unit { get; init; } = "";
+    [JsonPropertyName("unit_price")] public decimal UnitPrice { get; init; }
 }
 
 public sealed record MobileListingResponse(

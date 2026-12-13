@@ -146,7 +146,7 @@ Endpoints:
 - `GET /api/v1/mobile/fish-items`
 - `POST /api/v1/mobile/listings`
 
-The POST contract includes `client_transaction_id` (UUID/idempotency key), `buyer_id`, `lister_id`, `sale_type`, `fish_item_id`, `quantity`, `unit`, `unit_price`, `seller_source`, and optional `byahedor_id`. Current rules require `retail` + `kg` or `wholesale` + `tub`; no conversion is assumed. A duplicate identical UUID returns the existing receipt; reuse of that UUID with different listing details returns a conflict. Details and a JSON example are in `docs/mobile-api-contract.md`.
+The POST contract includes `client_transaction_id` (UUID/idempotency key), `buyer_id`, `lister_id`, `sale_type`, and one or more `items` entries with `fish_item_id`, `quantity`, `unit`, and `unit_price`. Units are chosen per fish line (`kg`, `tub`, or `banyera`) with no conversion assumed. Legacy single-item fields remain accepted. Duplicate identical UUID submissions return the existing receipt; changed details using the same UUID return conflict. See `docs/mobile-api-contract.md`.
 
 The current Flutter MAD app loads buyers and fish from this API, maps the selected catalog IDs, and shows a receipt only after a confirmed save. A retry with identical listing details uses the same UUID. Confirm with the team/instructor that `lister_id`, source values, item units, and receipt rules are acceptable before treating the demo contract as final.
 

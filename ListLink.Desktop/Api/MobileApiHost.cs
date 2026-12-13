@@ -49,15 +49,18 @@ public static class MobileApiHost
         {
             if (!Authorized(request, apiKey)) return Unauthorized(apiKey);
             await using var db = await factory.CreateDbContextAsync();
-            var rows = await db.TransactionItems.AsNoTracking()
-                .Where(i => i.Transaction.ClientTransactionId != null && i.Transaction.ListerId == lister)
-                .OrderByDescending(i => i.Transaction.TransactionDate)
-                .Select(i => new { receipt_number = i.Transaction.ReceiptNumber, saved_at = i.Transaction.TransactionDate,
-                    buyer_id = i.Transaction.CustomerId, buyer_name = i.Transaction.Customer.Name, address = i.Transaction.Customer.Address,
-                    credit_verified = i.Transaction.Customer.CreditVerified, sale_type = i.Transaction.SaleType,
-                    fish = i.FishItem.Name, quantity = i.Quantity, unit = i.Unit, unit_price = i.UnitPrice,
-                    seller_source = i.Transaction.SellerSource, byahedor_id = i.Transaction.ByahedorId })
-                .ToListAsync();
+            var sales = await db.Transactions.AsNoTracking().Include(x => x.Customer)
+                .Include(x => x.Items).ThenInclude(i => i.FishItem)
+                .Where(x => x.ClientTransactionId != null && x.ListerId == lister)
+                .OrderByDescending(x => x.TransactionDate).ToListAsync();
+            var rows = sales.Select(s => new { receipt_number = s.ReceiptNumber, saved_at = s.TransactionDate,
+                buyer_id = s.CustomerId, buyer_name = s.Customer.Name, address = s.Customer.Address,
+                credit_verified = s.Customer.CreditVerified, sale_type = s.SaleType,
+                fish = string.Join(", ", s.Items.Select(i => i.FishItem.Name).Distinct()),
+                quantity = s.Items.Sum(i => i.Quantity), unit = s.Items.Select(i => i.Unit).Distinct().Count() == 1 ? s.Items.First().Unit : "mixed",
+                unit_price = s.Items.First().UnitPrice,
+                items = s.Items.Select(i => new { fish_item_id = i.FishItemId, fish = i.FishItem.Name, quantity = i.Quantity, unit = i.Unit, unit_price = i.UnitPrice, amount = i.Amount }),
+                seller_source = s.SellerSource, byahedor_id = s.ByahedorId });
             return Results.Ok(rows);
         });
         app.MapPost("/api/v1/mobile/corrections", async (CorrectionInput input, HttpRequest request, IDbContextFactory<TerminalDbContext> factory) =>
@@ -74,7 +77,8 @@ public static class MobileApiHost
         app.MapPost("/api/v1/mobile/listings", async (MobileListingRequest input, HttpRequest request, IDbContextFactory<TerminalDbContext> factory) =>
         {
             if (!Authorized(request, apiKey)) return Unauthorized(apiKey);
-            var problem = Validate(input);
+            var items = NormalizeItems(input);
+            var problem = Validate(input, items);
             if (problem is not null) return Results.ValidationProblem(new Dictionary<string, string[]> { ["listing"] = [problem] });
 
             await using var db = await factory.CreateDbContextAsync();
@@ -88,25 +92,37 @@ public static class MobileApiHost
                     .OrderBy(c => c.ReviewedAt).ThenBy(c => c.Id).ToListAsync();
                 string Original(string field, string current) =>
                     approved.FirstOrDefault(c => c.Field == field)?.Original ?? current;
-                var item = existing.Items.Single();
+                var oldItems = existing.Items.OrderBy(x => x.Id).ToList();
+                var sameItems = oldItems.Count == items.Count;
+                if (sameItems && oldItems.Count == 1)
+                {
+                    var item = oldItems[0];
+                    var requested = items[0];
+                    sameItems = Original("fish_item_id", item.FishItemId) == requested.FishItemId.Trim()
+                        && Original("quantity", item.Quantity.ToString("G29", CultureInfo.InvariantCulture)) == requested.Quantity.ToString("G29", CultureInfo.InvariantCulture)
+                        && item.Unit == requested.Unit.Trim().ToLowerInvariant()
+                        && Original("unit_price", item.UnitPrice.ToString("G29", CultureInfo.InvariantCulture)) == requested.UnitPrice.ToString("G29", CultureInfo.InvariantCulture);
+                }
+                else if (sameItems)
+                    sameItems = oldItems.Zip(items).All(pair => pair.First.FishItemId == pair.Second.FishItemId
+                        && pair.First.Quantity == pair.Second.Quantity && pair.First.Unit == pair.Second.Unit.Trim().ToLowerInvariant()
+                        && pair.First.UnitPrice == pair.Second.UnitPrice);
+                var source = (input.SellerSource ?? "terminal").Trim().ToLowerInvariant();
                 var same = Original("buyer_id", existing.CustomerId) == input.BuyerId.Trim()
                     && existing.ListerId == input.ListerId.Trim()
                     && existing.SaleType == input.SaleType.Trim().ToLowerInvariant()
-                    && existing.SellerSource == input.SellerSource.Trim().ToLowerInvariant()
+                    && existing.SellerSource == source
                     && string.Equals(existing.ByahedorId, input.ByahedorId?.Trim(), StringComparison.Ordinal)
-                    && Original("fish_item_id", item.FishItemId) == input.FishItemId.Trim()
-                    && Original("quantity", item.Quantity.ToString("G29", CultureInfo.InvariantCulture)) == input.Quantity.ToString("G29", CultureInfo.InvariantCulture)
-                    && item.Unit == input.Unit.Trim().ToLowerInvariant()
-                    && Original("unit_price", item.UnitPrice.ToString("G29", CultureInfo.InvariantCulture)) == input.UnitPrice.ToString("G29", CultureInfo.InvariantCulture);
+                    && sameItems;
                 return same ? Results.Ok(ToResponse(existing)) : Results.Conflict(new { error = "The idempotency key is already linked to different listing details." });
             }
 
             var references = await db.Customers.AnyAsync(x => x.Id == input.BuyerId)
                 && await db.Employees.AnyAsync(x => x.Id == input.ListerId && x.Role == "lister" && x.Active)
-                && await db.FishItems.AnyAsync(x => x.Id == input.FishItemId);
+                && await db.FishItems.AnyAsync(x => items.Select(i => i.FishItemId).Contains(x.Id));
+            references = references && await db.FishItems.CountAsync(x => items.Select(i => i.FishItemId).Contains(x.Id)) == items.Select(i => i.FishItemId).Distinct().Count();
             if (!references) return Results.ValidationProblem(new Dictionary<string, string[]> { ["references"] = ["Select an existing buyer, active lister, and fish item from the approved demo catalog."] });
 
-            var fish = await db.FishItems.AsNoTracking().SingleAsync(x => x.Id == input.FishItemId);
             var sale = new SaleTransaction
             {
                 ReceiptNumber = $"CF-{DateTime.Now:yyyyMMdd}-{Guid.NewGuid():N}"[..20].ToUpperInvariant(),
@@ -117,7 +133,7 @@ public static class MobileApiHost
                 SellerSource = input.SellerSource.Trim().ToLowerInvariant(),
                 ByahedorId = input.ByahedorId?.Trim(),
                 TransactionDate = DateTime.Now,
-                Items = [new TransactionItem { FishItemId = fish.Id, Quantity = input.Quantity, Unit = input.Unit.ToLowerInvariant(), UnitPrice = input.UnitPrice }]
+                Items = items.Select(i => new TransactionItem { FishItemId = i.FishItemId, Quantity = i.Quantity, Unit = i.Unit.Trim().ToLowerInvariant(), UnitPrice = i.UnitPrice }).ToList()
             };
             db.Transactions.Add(sale);
             try { await db.SaveChangesAsync(); }
@@ -142,16 +158,17 @@ public static class MobileApiHost
         ? Results.Problem("The development mobile API is disabled. Configure LISTLINK_MOBILE_API_KEY to enable it.", statusCode: StatusCodes.Status503ServiceUnavailable)
         : Results.Unauthorized();
 
-    private static string? Validate(MobileListingRequest input)
+    private static List<MobileListingItemRequest> NormalizeItems(MobileListingRequest input) => input.Items.Count > 0
+        ? input.Items
+        : [new MobileListingItemRequest { FishItemId = input.FishItemId, Quantity = input.Quantity, Unit = input.Unit, UnitPrice = input.UnitPrice }];
+
+    private static string? Validate(MobileListingRequest input, List<MobileListingItemRequest> items)
     {
         if (!Guid.TryParse(input.ClientTransactionId, out _)) return "client_transaction_id must be a UUID idempotency key.";
-        if (string.IsNullOrWhiteSpace(input.BuyerId) || string.IsNullOrWhiteSpace(input.FishItemId) || string.IsNullOrWhiteSpace(input.ListerId)) return "Buyer, fish item, and lister are required.";
+        if (string.IsNullOrWhiteSpace(input.BuyerId) || items.Count == 0 || string.IsNullOrWhiteSpace(input.ListerId)) return "Buyer, at least one fish item, and lister are required.";
         var type = (input.SaleType ?? "").Trim().ToLowerInvariant();
-        if (type is not ("wholesale" or "retail")) return "sale_type must be wholesale or retail.";
-        var expectedUnit = type == "wholesale" ? "tub" : "kg";
-        if (!string.Equals(input.Unit?.Trim(), expectedUnit, StringComparison.OrdinalIgnoreCase)) return $"{type} listings must use {expectedUnit}; unit conversions are not assumed.";
-        if (input.Quantity <= 0) return "quantity must be greater than zero.";
-        if (input.UnitPrice <= 0 || decimal.Round(input.UnitPrice, 2) != input.UnitPrice) return "unit_price must be greater than zero and use no more than two decimal places.";
+        if (type is not ("wholesale" or "retail" or "mixed")) return "sale_type must be wholesale, retail, or mixed.";
+        if (items.Any(i => string.IsNullOrWhiteSpace(i.FishItemId) || i.Quantity <= 0 || i.UnitPrice <= 0 || decimal.Round(i.UnitPrice, 2) != i.UnitPrice || (i.Unit ?? "").Trim().ToLowerInvariant() is not ("kg" or "tub" or "banyera"))) return "Each fish line needs an item, positive quantity and price, and unit kg, tub, or banyera.";
         var source = (input.SellerSource ?? "").Trim().ToLowerInvariant();
         if (source is not ("terminal" or "byahedor")) return "seller_source must be terminal or byahedor.";
         if (source == "byahedor" && string.IsNullOrWhiteSpace(input.ByahedorId)) return "byahedor_id is required for a byahedor source.";
@@ -161,8 +178,9 @@ public static class MobileApiHost
     private static MobileListingResponse ToResponse(SaleTransaction sale)
     {
         var item = sale.Items.First();
+        var unit = sale.Items.Select(i => i.Unit).Distinct().Count() == 1 ? item.Unit : "mixed";
         return new MobileListingResponse($"TX-{sale.Id:000000}", sale.ReceiptNumber, sale.ClientTransactionId ?? "",
-            sale.CustomerId, sale.SaleType, item.FishItemId, item.Quantity, item.Unit, item.UnitPrice, item.Amount,
+            sale.CustomerId, sale.SaleType, item.FishItemId, sale.Items.Sum(i => i.Quantity), unit, item.UnitPrice, sale.Items.Sum(i => i.Amount),
             sale.ListerId, sale.TransactionDate, "saved");
     }
 }

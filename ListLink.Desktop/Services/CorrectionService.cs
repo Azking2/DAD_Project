@@ -49,13 +49,13 @@ public static class CorrectionService
             if (CurrentValue(sale, row.Field) != row.Original)
                 throw new PaymentRuleException("The recorded value changed since this request. Reject it and request a fresh correction.");
             var value = await ValidateValue(db, row.Field, row.Replacement);
-            var item = sale.Items.Single();
+            var item = sale.Items.FirstOrDefault();
             switch (row.Field)
             {
-                case "quantity": item.Quantity = decimal.Parse(value, CultureInfo.InvariantCulture); break;
-                case "unit_price": item.UnitPrice = decimal.Parse(value, CultureInfo.InvariantCulture); break;
+                case "quantity": item!.Quantity = decimal.Parse(value, CultureInfo.InvariantCulture); break;
+                case "unit_price": item!.UnitPrice = decimal.Parse(value, CultureInfo.InvariantCulture); break;
                 case "buyer_id": sale.CustomerId = value; break;
-                case "fish_item_id": item.FishItemId = value; break;
+                case "fish_item_id": item!.FishItemId = value; break;
             }
         }
         row.Status = approve ? "Approved" : "Rejected";
@@ -68,9 +68,10 @@ public static class CorrectionService
     private static string CurrentValue(SaleTransaction sale, string field) => field switch
     {
         "buyer_id" => sale.CustomerId,
-        "fish_item_id" => sale.Items.Single().FishItemId,
-        "quantity" => sale.Items.Single().Quantity.ToString("G29", CultureInfo.InvariantCulture),
-        "unit_price" => sale.Items.Single().UnitPrice.ToString("G29", CultureInfo.InvariantCulture),
+        "fish_item_id" when sale.Items.Count == 1 => sale.Items.First().FishItemId,
+        "quantity" when sale.Items.Count == 1 => sale.Items.First().Quantity.ToString("G29", CultureInfo.InvariantCulture),
+        "unit_price" when sale.Items.Count == 1 => sale.Items.First().UnitPrice.ToString("G29", CultureInfo.InvariantCulture),
+        "fish_item_id" or "quantity" or "unit_price" => throw new PaymentRuleException("For a transaction with multiple fish lines, request item corrections through the cashier administrator."),
         _ => throw new PaymentRuleException("Choose buyer, fish item, quantity, or unit price.")
     };
 

@@ -8,6 +8,28 @@ public static class DatabaseInitializer
     public static async Task InitializeAsync(TerminalDbContext db, CancellationToken cancellationToken = default)
     {
         await db.Database.MigrateAsync(cancellationToken);
+        var fish = new[]
+        {
+            new FishItem { Id = "FISH-012", Name = "Bangus", DefaultPricePerKg = 185m, DefaultPricePerTub = 1850m },
+            new FishItem { Id = "FISH-018", Name = "Tilapia", DefaultPricePerKg = 145m, DefaultPricePerTub = 1450m },
+            new FishItem { Id = "FISH-021", Name = "Tamban", DefaultPricePerKg = 120m, DefaultPricePerTub = 1200m },
+            new FishItem { Id = "FISH-022", Name = "Matambaka" },
+            new FishItem { Id = "FISH-023", Name = "Pusit" },
+            new FishItem { Id = "FISH-024", Name = "Marot" },
+            new FishItem { Id = "FISH-025", Name = "Hito" },
+            new FishItem { Id = "FISH-026", Name = "Budlisan" },
+            new FishItem { Id = "FISH-027", Name = "Lapu-lapu" },
+            new FishItem { Id = "FISH-028", Name = "Pirit" },
+            new FishItem { Id = "FISH-029", Name = "Sapsap" },
+            new FishItem { Id = "FISH-030", Name = "Dalagang bukid" },
+            new FishItem { Id = "FISH-031", Name = "Tuna" },
+            new FishItem { Id = "FISH-032", Name = "Mackerel" },
+            new FishItem { Id = "FISH-033", Name = "Galunggong" },
+            new FishItem { Id = "FISH-034", Name = "Shrimp" },
+        };
+        var existingFishIds = await db.FishItems.Select(f => f.Id).ToListAsync(cancellationToken);
+        db.FishItems.AddRange(fish.Where(f => !existingFishIds.Contains(f.Id)));
+        await db.SaveChangesAsync(cancellationToken);
         if (await db.Customers.AnyAsync(cancellationToken)) return;
 
         var buyers = new[]
@@ -21,15 +43,8 @@ public static class DatabaseInitializer
             new Employee { Id = "STAFF-L01", Name = "Demo Lister 01", Role = "lister" },
             new Employee { Id = "STAFF-C01", Name = "Demo Cashier 01", Role = "cashier" },
         };
-        var fish = new[]
-        {
-            new FishItem { Id = "FISH-012", Name = "Bangus", DefaultPricePerKg = 185m, DefaultPricePerTub = 1850m },
-            new FishItem { Id = "FISH-018", Name = "Tilapia", DefaultPricePerKg = 145m, DefaultPricePerTub = 1450m },
-            new FishItem { Id = "FISH-021", Name = "Tamban", DefaultPricePerKg = 120m, DefaultPricePerTub = 1200m },
-        };
         db.AddRange(buyers);
         db.AddRange(staff);
-        db.AddRange(fish);
         await db.SaveChangesAsync(cancellationToken);
 
         var today = DateTime.Today;

@@ -16,17 +16,16 @@ This is a development bridge used by the companion MAD Flutter app, not a produc
   "client_transaction_id": "ad393895-28e1-456c-88c6-a59657a2a606",
   "buyer_id": "BUY-1042",
   "lister_id": "STAFF-L01",
-  "sale_type": "retail",
-  "fish_item_id": "FISH-012",
-  "quantity": 10,
-  "unit": "kg",
-  "unit_price": 190,
-  "seller_source": "terminal",
-  "byahedor_id": null
+  "sale_type": "mixed",
+  "items": [
+    { "fish_item_id": "FISH-012", "quantity": 2, "unit": "tub", "unit_price": 1900 },
+    { "fish_item_id": "FISH-018", "quantity": 1, "unit": "banyera", "unit_price": 850 },
+    { "fish_item_id": "FISH-021", "quantity": 3, "unit": "kg", "unit_price": 120 }
+  ]
 }
 ```
 
-Wholesale requires `tub`; retail requires `kg`. The server rejects unknown buyer/lister/item, invalid UUID, non-positive quantity or price, and malformed source fields. It does not silently convert units. The first accepted request creates one sale and one item. Repeating an identical payload with the same UUID returns the original receipt; reusing the UUID with different details returns conflict. Response includes `transaction_id`, `receipt_number`, `client_transaction_id`, buyer, type/item, quantity/unit/price/total, lister, saved time, and status.
+Each transaction can include one or more fish lines. Every line has its own quantity, unit (`kg`, `tub`, or `banyera`), and unit price; no unit conversions are assumed. The older single-item top-level fields remain accepted for compatibility. The server rejects unknown buyers, listers, or fish, invalid UUIDs, and non-positive quantities or prices. Repeating the same item list with the same UUID returns the original receipt; reusing the UUID with changed details returns conflict. The response retains legacy summary fields, with the total amount covering all items.
 
 ## Flutter-side mapping and launch
 
