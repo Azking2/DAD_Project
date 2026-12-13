@@ -60,11 +60,9 @@ After the team's feedback that the first UI looked too modern, the app was resty
 
 ## 4. Build status and where to find things
 
-The current, visually checked self-contained Windows x64 build was published locally to:
+The repository includes a self-contained Windows x64 build at `builds/win-x64/ListLink.Desktop.exe`. After pulling, open this file to run the cashier without installing the .NET SDK. This build contains the desktop app from commit `799d2d3` and supports multi-fish mobile listings.
 
-`outputs/ListLinkDAD-ClassicUI-x64/`
-
-The `outputs/` directory is generated locally and is intentionally excluded from the GitHub source commit. Teammates can create the current build by following the publish command in Section 6, then run `ListLink.Desktop.exe` from that output folder. Keep the folder's contents together; the executable depends on the bundled runtime and libraries. Do not use an older local `outputs/ListLinkDAD-*` folder if you need the latest UI revision.
+Files under `outputs/` are local publish results. See Section 6 to rebuild the executable after changing the desktop source.
 
 Useful project files:
 
@@ -77,20 +75,12 @@ Useful project files:
 - `docs/mobile-api-contract.md` — mobile bridge API fields, endpoints, constraints, and safety boundary.
 - `docs/er-diagram.md` — entity relationship diagram and balance calculations.
 
-## 5. Run the published app from Command Prompt
+## 5. Run the desktop app on Windows
 
-Copy the whole `outputs\ListLinkDAD-ClassicUI-x64` folder to the demo PC, open **Command Prompt**, then run:
+From the `DAD_Project` folder, double-click `builds\win-x64\ListLink.Desktop.exe` in File Explorer, or run it in PowerShell:
 
-```cmd
-cd /d "C:\path\to\ListLinkDAD-ClassicUI-x64"
-ListLink.Desktop.exe
-```
-
-After running the publish command from the project root, enter the generated output folder (adjust the path if you cloned the repo elsewhere):
-
-```cmd
-cd /d "C:\path\to\DAD_Project\outputs\ListLinkDAD-ClassicUI-x64"
-ListLink.Desktop.exe
+```powershell
+.\builds\win-x64\ListLink.Desktop.exe
 ```
 
 On first start the app creates the local database and loads fictional demo rows. Each Windows user has a separate database in their LocalAppData folder. It is not connected to the fish terminal's live database.
@@ -110,17 +100,28 @@ Run the automated tests:
 dotnet test ListLink.Tests\ListLink.Tests.csproj
 ```
 
-Create a fresh self-contained Windows x64 package:
+Create a fresh self-contained Windows x64 executable from the repository root in PowerShell:
 
-```cmd
-dotnet publish ListLink.Desktop\ListLink.Desktop.csproj -c Release -r win-x64 --self-contained true -o outputs\ListLinkDAD-ClassicUI-x64
+```powershell
+dotnet publish .\ListLink.Desktop\ListLink.Desktop.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=true -p:DebugType=None -o .\outputs\team-win-x64
+Copy-Item .\outputs\team-win-x64\ListLink.Desktop.exe .\builds\win-x64\ListLink.Desktop.exe
 ```
+
+Replace the tracked executable when distributing a new desktop build. Record the source commit in Section 4 so teammates know which version they are running.
 
 The test suite currently has **13 passing tests**, including full and partial payment, overpayment/change, duplicate payment rejection, oldest-first collection, rollback after a database write failure, fresh-context persistence, invalid inputs, and the mobile API-to-SQLite listing flow. The tests use throwaway SQLite databases, not the workstation demo database.
 
 ## 7. Optional development API for the MAD demo
 
-For an Android emulator or USB debugging phone, run `Start-ConnectedDemo.ps1` in the MAD project to launch both apps with matching settings. Double-clicking the Windows cashier starts the API on `127.0.0.1:5097` using the saved per-user Android pairing key. Pair the emulator once with the MAD launcher. After pairing, the cashier and Landing Ledger can start in either order. Set `LISTLINK_ENABLE_MOBILE_API=false` for desktop-only use. When enabled, it writes accepted mobile listings to the same SQLite file the desktop uses, so the cashier listing queue can display them.
+Start the cashier EXE, then start an Android emulator. From `MAD_Project` in PowerShell, pair and install Landing Ledger:
+
+```powershell
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\Start-ConnectedDemo.ps1
+```
+
+The cashier starts its API on `127.0.0.1:5097` with a per-user pairing key. After pairing, open the EXE and the installed Android app for everyday testing. For a rebuild, rerun the launcher or use the paired Flutter hot-reload command in the companion README. Plain `flutter run` leaves the API address and key out of the Android build. See [MAD setup instructions](https://github.com/Azking2/MAD_Project#run-the-connected-demo).
+
+Set `LISTLINK_ENABLE_MOBILE_API=false` for desktop-only use. The API writes accepted mobile listings to the cashier's SQLite database.
 
 From a Windows Command Prompt, set environment values in that command window before starting the development app:
 
@@ -190,7 +191,7 @@ In Lister listings, enter a receipt number, buyer name, buyer ID or fish name. R
 ## 10. Current handoff status
 
 - Classic-style UI revision: built and visually checked on the development workstation.
-- Windows x64 self-contained publish: present under `outputs/ListLinkDAD-ClassicUI-x64/`.
+- Windows x64 self-contained build: `builds/win-x64/ListLink.Desktop.exe`.
 - Automated tests: 13 passed at last verification.
 - The connected-demo verification below used the desktop source build launched by MAD.
 - Clean Windows profile/restart check: still recommended before the final class demo.
@@ -225,7 +226,7 @@ For administrator review, close any running cashier, then run these commands fro
 
 ```powershell
 $env:LISTLINK_ADMIN_KEY = [System.Net.NetworkCredential]::new('', (Read-Host 'Administrator review key' -AsSecureString)).Password
-.\Start-ConnectedDemo.ps1
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\Start-ConnectedDemo.ps1
 ```
 
 On Android, open **Records**, select a receipt, and choose **Request a correction**. On Windows, open **Review → Listing corrections**, select the row, enter the review key, and approve or reject it. Reopen **Records** to see an approved change.
