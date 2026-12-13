@@ -39,6 +39,8 @@ public sealed class SaleTransaction
     public string SellerSource { get; set; } = "terminal";
     public string? ByahedorId { get; set; }
     public DateTime TransactionDate { get; set; }
+    public string? RequestedPaymentPlan { get; set; }
+    public decimal? RequestedCashAmount { get; set; }
     public DateTime? HandledAt { get; set; }
     public string? HandledBy { get; set; }
     public ICollection<TransactionItem> Items { get; set; } = new List<TransactionItem>();

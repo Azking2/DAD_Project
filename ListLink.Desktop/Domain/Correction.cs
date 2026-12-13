@@ -4,6 +4,9 @@ public sealed class Correction
 {
     public long Id { get; set; }
     public long TransactionId { get; set; }
+    public long? TransactionItemId { get; set; }
+    public int? FishLineNumber => TransactionItemId is long itemId
+        ? Transaction.Items.Count(item => item.Id <= itemId) : null;
     public SaleTransaction Transaction { get; set; } = null!;
     public string RequestedBy { get; set; } = "";
     public DateTime RequestedAt { get; set; }

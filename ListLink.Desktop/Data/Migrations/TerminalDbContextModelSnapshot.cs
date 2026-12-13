@@ -56,6 +56,9 @@ namespace ListLink.Desktop.Data.Migrations
                         .IsRequired()
                         .HasColumnType("TEXT");
 
+                    b.Property<long?>("TransactionItemId")
+                        .HasColumnType("INTEGER");
+
                     b.Property<long>("TransactionId")
                         .HasColumnType("INTEGER");
 
@@ -193,6 +196,12 @@ namespace ListLink.Desktop.Data.Migrations
 
                     b.Property<string>("ListerId")
                         .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<decimal?>("RequestedCashAmount")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("RequestedPaymentPlan")
                         .HasColumnType("TEXT");
 
                     b.Property<string>("ReceiptNumber")

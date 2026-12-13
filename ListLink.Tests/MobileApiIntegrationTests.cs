@@ -143,6 +143,31 @@ public sealed class MobileApiIntegrationTests
                 var second = await CorrectionService.RequestAsync(desktopRead, change with { Replacement = "5" });
                 await CorrectionService.ReviewAsync(desktopRead, second.Id, false, "review-test");
                 Assert.Equal("Rejected", second.Status);
+
+                var multi = new MobileListingRequest
+                {
+                    ClientTransactionId = Guid.NewGuid().ToString(), BuyerId = "BUY-1042",
+                    ListerId = "STAFF-L02", SaleType = "mixed", PaymentPlan = "credit",
+                    Items = [new() { FishItemId = "FISH-012", Quantity = 0.125m, Unit = "kg", UnitPrice = 1m },
+                             new() { FishItemId = "FISH-018", Quantity = 0.125m, Unit = "tub", UnitPrice = 1m }]
+                };
+                using var savedMulti = await authorized.PostAsJsonAsync("/api/v1/mobile/listings", multi);
+                Assert.Equal(HttpStatusCode.Created, savedMulti.StatusCode);
+                var info = await savedMulti.Content.ReadFromJsonAsync<MobileListingResponse>();
+                Assert.Equal(0.26m, info!.Amount);
+                var multiHistory = await authorized.GetFromJsonAsync<System.Text.Json.JsonElement[]>("/api/v1/mobile/listings?lister=STAFF-L02");
+                var mobileRecord = Assert.Single(multiHistory!);
+                Assert.Equal("credit", mobileRecord.GetProperty("payment_plan").GetString());
+                var targetId = mobileRecord.GetProperty("items")[1].GetProperty("item_id").GetInt64();
+                var changeLine = new CorrectionInput(info.ReceiptNumber, "STAFF-L02", "quantity", "2", "Second line count", targetId);
+                Assert.Equal(HttpStatusCode.OK, (await authorized.PostAsJsonAsync("/api/v1/mobile/corrections", changeLine)).StatusCode);
+                var lineRequest = await desktopRead.Corrections.AsNoTracking().SingleAsync(c => c.TransactionItemId == targetId);
+                await CorrectionService.ReviewAsync(desktopRead, lineRequest.Id, true, "review-test");
+                var updatedLines = await desktopRead.TransactionItems.AsNoTracking()
+                    .Where(i => i.Transaction.ReceiptNumber == info.ReceiptNumber).OrderBy(i => i.Id).ToListAsync();
+                Assert.Equal(0.125m, updatedLines[0].Quantity);
+                Assert.Equal(2m, updatedLines[1].Quantity);
+                Assert.Equal(HttpStatusCode.OK, (await authorized.PostAsJsonAsync("/api/v1/mobile/listings", multi)).StatusCode);
             }
             finally { Environment.SetEnvironmentVariable("LISTLINK_ADMIN_KEY", previousAdmin); }
         }

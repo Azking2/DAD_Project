@@ -88,6 +88,8 @@ public sealed class PaymentServiceTests : IAsyncLifetime
     [Fact]
     public async Task CustomerSearchSurvivesRefreshAndCreditSearchClearsOldTender()
     {
+        await _payments.ApproveCreditAsync("R-1001", "STAFF-C01");
+        await _payments.ApproveCreditAsync("R-2001", "STAFF-C01");
         var vm = new ListLink.Desktop.ViewModels.MainViewModel(_listings, _payments);
         await vm.NavigateCommand.ExecuteAsync("5");
         vm.CustomerQuery = " 1058 ";
@@ -134,7 +136,7 @@ public sealed class PaymentServiceTests : IAsyncLifetime
         await vm.NavigateCommand.ExecuteAsync("2");
 
         Assert.Contains(vm.AwaitingPaymentListings, row => row.ReceiptNumber == "R-2001" && row.Status == "On credit");
-        Assert.Equal(3, vm.CreditCustomers.Single(row => row.CustomerId == "BUY-1058").OpenListings);
+        Assert.Equal(1, vm.CreditCustomers.Single(row => row.CustomerId == "BUY-1058").OpenListings);
 
         vm.PaymentListingFilterChoice = "On credit";
         Assert.Equal("R-2001", Assert.Single(vm.AwaitingPaymentListings).ReceiptNumber);
@@ -231,6 +233,9 @@ public sealed class PaymentServiceTests : IAsyncLifetime
     [Fact]
     public async Task CollectCredit_AllocatesOldestFirstAndUsesOnePaymentReference()
     {
+        await _payments.ApproveCreditAsync("R-2001", "STAFF-C01");
+        await _payments.ApproveCreditAsync("R-2002", "STAFF-C01");
+        await _payments.ApproveCreditAsync("R-2003", "STAFF-C01");
         var outcome = await _payments.CollectCreditAsync("BUY-1058", 1000m, "STAFF-C01");
 
         Assert.Equal(2, outcome.Allocations.Count);
@@ -243,8 +248,22 @@ public sealed class PaymentServiceTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task CollectCredit_SkipsUnreviewedListingsAndApprovalDoesNotRecordCash()
+    {
+        await _payments.ApproveCreditAsync("R-2002", "STAFF-C01");
+        Assert.Equal("On credit", (await _listings.GetListingsAsync("R-2002")).Single().Status);
+        Assert.Equal(0m, (await _listings.GetListingsAsync("R-2002")).Single().Paid);
+        await Assert.ThrowsAsync<PaymentRuleException>(() => _payments.ApproveCreditAsync("R-2002", "STAFF-C01"));
+        var result = await _payments.CollectCreditAsync("BUY-1058", 300m, "STAFF-C01");
+        Assert.Equal("R-2002", Assert.Single(result.Allocations).ReceiptNumber);
+        Assert.Equal("Awaiting payment", (await _listings.GetListingsAsync("R-2001")).Single().Status);
+    }
+
+    [Fact]
     public async Task CollectCredit_RollsBackEveryWriteIfOnePaymentInsertFails()
     {
+        await _payments.ApproveCreditAsync("R-2001", "STAFF-C01");
+        await _payments.ApproveCreditAsync("R-2002", "STAFF-C01");
         await using (var db = await _factory.CreateDbContextAsync())
         {
             var second = await db.Transactions.SingleAsync(x => x.ReceiptNumber == "R-2002");

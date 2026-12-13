@@ -121,6 +121,8 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\Start-ConnectedDemo.ps
 
 The cashier starts its API on `127.0.0.1:5097` with a per-user pairing key. After pairing, open the EXE and the installed Android app for everyday testing. For a rebuild, rerun the launcher or use the paired Flutter hot-reload command in the companion README. Plain `flutter run` leaves the API address and key out of the Android build. See [MAD setup instructions](https://github.com/Azking2/MAD_Project#run-the-connected-demo).
 
+The current source accepts the buyer’s payment preference from MAD. In **Receive payment**, the cashier can record cash or choose **Approve full credit (₱0 cash)**. The **Customer Credit** screen collects approved balances and balances left after partial payments, oldest first. The checkout EXE in Section 4 is a snapshot; republish the desktop source to use these updates.
+
 Set `LISTLINK_ENABLE_MOBILE_API=false` for desktop-only use. The API writes accepted mobile listings to the cashier's SQLite database.
 
 From a Windows Command Prompt, set environment values in that command window before starting the development app:

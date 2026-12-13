@@ -14,6 +14,8 @@ public sealed record MobileListingRequest
     [JsonPropertyName("seller_source")] public string SellerSource { get; init; } = "terminal";
     [JsonPropertyName("byahedor_id")] public string? ByahedorId { get; init; }
     [JsonPropertyName("lister_id")] public string ListerId { get; init; } = "STAFF-L01";
+    [JsonPropertyName("payment_plan")] public string? PaymentPlan { get; init; }
+    [JsonPropertyName("planned_cash")] public decimal? PlannedCash { get; init; }
     [JsonPropertyName("items")] public List<MobileListingItemRequest> Items { get; init; } = [];
 }
 

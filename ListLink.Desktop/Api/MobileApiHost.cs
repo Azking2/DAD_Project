@@ -50,7 +50,7 @@ public static class MobileApiHost
             if (!Authorized(request, apiKey)) return Unauthorized(apiKey);
             await using var db = await factory.CreateDbContextAsync();
             var sales = await db.Transactions.AsNoTracking().Include(x => x.Customer)
-                .Include(x => x.Items).ThenInclude(i => i.FishItem)
+                .Include(x => x.Items).ThenInclude(i => i.FishItem).Include(x => x.Payments)
                 .Where(x => x.ClientTransactionId != null && x.ListerId == lister)
                 .OrderByDescending(x => x.TransactionDate).ToListAsync();
             var rows = sales.Select(s => new { receipt_number = s.ReceiptNumber, saved_at = s.TransactionDate,
@@ -59,7 +59,9 @@ public static class MobileApiHost
                 fish = string.Join(", ", s.Items.Select(i => i.FishItem.Name).Distinct()),
                 quantity = s.Items.Sum(i => i.Quantity), unit = s.Items.Select(i => i.Unit).Distinct().Count() == 1 ? s.Items.First().Unit : "mixed",
                 unit_price = s.Items.First().UnitPrice,
-                items = s.Items.Select(i => new { fish_item_id = i.FishItemId, fish = i.FishItem.Name, quantity = i.Quantity, unit = i.Unit, unit_price = i.UnitPrice, amount = i.Amount }),
+                payment_plan = s.RequestedPaymentPlan, planned_cash = s.RequestedCashAmount,
+                amount_paid = s.Payments.Sum(p => p.Amount), credit_approved = s.HandledAt != null || s.Payments.Count > 0,
+                items = s.Items.OrderBy(i => i.Id).Select(i => new { item_id = i.Id, fish_item_id = i.FishItemId, fish = i.FishItem.Name, quantity = i.Quantity, unit = i.Unit, unit_price = i.UnitPrice, amount = i.Amount }),
                 seller_source = s.SellerSource, byahedor_id = s.ByahedorId });
             return Results.Ok(rows);
         });
@@ -90,32 +92,39 @@ public static class MobileApiHost
                 var approved = await db.Corrections.AsNoTracking()
                     .Where(c => c.TransactionId == existing.Id && c.Status == "Approved")
                     .OrderBy(c => c.ReviewedAt).ThenBy(c => c.Id).ToListAsync();
-                string Original(string field, string current) =>
-                    approved.FirstOrDefault(c => c.Field == field)?.Original ?? current;
                 var oldItems = existing.Items.OrderBy(x => x.Id).ToList();
-                var sameItems = oldItems.Count == items.Count;
-                if (sameItems && oldItems.Count == 1)
-                {
-                    var item = oldItems[0];
-                    var requested = items[0];
-                    sameItems = Original("fish_item_id", item.FishItemId) == requested.FishItemId.Trim()
-                        && Original("quantity", item.Quantity.ToString("G29", CultureInfo.InvariantCulture)) == requested.Quantity.ToString("G29", CultureInfo.InvariantCulture)
-                        && item.Unit == requested.Unit.Trim().ToLowerInvariant()
-                        && Original("unit_price", item.UnitPrice.ToString("G29", CultureInfo.InvariantCulture)) == requested.UnitPrice.ToString("G29", CultureInfo.InvariantCulture);
-                }
-                else if (sameItems)
-                    sameItems = oldItems.Zip(items).All(pair => pair.First.FishItemId == pair.Second.FishItemId
-                        && pair.First.Quantity == pair.Second.Quantity && pair.First.Unit == pair.Second.Unit.Trim().ToLowerInvariant()
-                        && pair.First.UnitPrice == pair.Second.UnitPrice);
+                string Original(string field, string current, long? itemId = null) =>
+                    approved.FirstOrDefault(c => c.Field == field && (c.TransactionItemId == itemId
+                        || itemId != null && oldItems.Count == 1 && c.TransactionItemId == null))?.Original ?? current;
+                var sameItems = oldItems.Count == items.Count && oldItems.Zip(items).All(pair =>
+                    Original("fish_item_id", pair.First.FishItemId, pair.First.Id) == pair.Second.FishItemId.Trim()
+                    && Original("quantity", pair.First.Quantity.ToString("G29", CultureInfo.InvariantCulture), pair.First.Id)
+                        == pair.Second.Quantity.ToString("G29", CultureInfo.InvariantCulture)
+                    && pair.First.Unit == pair.Second.Unit.Trim().ToLowerInvariant()
+                    && Original("unit_price", pair.First.UnitPrice.ToString("G29", CultureInfo.InvariantCulture), pair.First.Id)
+                        == pair.Second.UnitPrice.ToString("G29", CultureInfo.InvariantCulture));
                 var source = (input.SellerSource ?? "terminal").Trim().ToLowerInvariant();
                 var same = Original("buyer_id", existing.CustomerId) == input.BuyerId.Trim()
                     && existing.ListerId == input.ListerId.Trim()
                     && existing.SaleType == input.SaleType.Trim().ToLowerInvariant()
                     && existing.SellerSource == source
                     && string.Equals(existing.ByahedorId, input.ByahedorId?.Trim(), StringComparison.Ordinal)
+                    && (existing.RequestedPaymentPlan == null || existing.RequestedPaymentPlan == input.PaymentPlan
+                        && existing.RequestedCashAmount == input.PlannedCash)
                     && sameItems;
                 return same ? Results.Ok(ToResponse(existing)) : Results.Conflict(new { error = "The idempotency key is already linked to different listing details." });
             }
+
+            const decimal maxLineTotal = 999999999.99m;
+            if (items.Any(i => i.Quantity > 999999999m || i.UnitPrice > 999999999m
+                || decimal.Round(i.Quantity, 3) != i.Quantity || i.Quantity * i.UnitPrice < 0.005m
+                || i.Quantity * i.UnitPrice >= maxLineTotal + 0.005m))
+                return Results.BadRequest(new { error = "Use up to three quantity decimals and two price decimals. Each line total must be between 0.01 and 999,999,999.99." });
+            var total = items.Sum(i => decimal.Round(i.Quantity * i.UnitPrice, 2, MidpointRounding.AwayFromZero));
+            if (input.PaymentPlan is not (null or "cash" or "credit" or "partial_credit")
+                || (input.PaymentPlan == "partial_credit" ? input.PlannedCash is not decimal cash || cash <= 0
+                    || cash >= total || decimal.Round(cash, 2) != cash : input.PlannedCash != null))
+                return Results.BadRequest(new { error = "Select a payment plan and enter a valid partial amount when required." });
 
             var references = await db.Customers.AnyAsync(x => x.Id == input.BuyerId)
                 && await db.Employees.AnyAsync(x => x.Id == input.ListerId && x.Role == "lister" && x.Active)
@@ -129,10 +138,12 @@ public static class MobileApiHost
                 ClientTransactionId = input.ClientTransactionId,
                 CustomerId = input.BuyerId.Trim(),
                 ListerId = input.ListerId.Trim(),
-                SaleType = input.SaleType.ToLowerInvariant(),
+                SaleType = input.SaleType.Trim().ToLowerInvariant(),
                 SellerSource = input.SellerSource.Trim().ToLowerInvariant(),
                 ByahedorId = input.ByahedorId?.Trim(),
                 TransactionDate = DateTime.Now,
+                RequestedPaymentPlan = input.PaymentPlan,
+                RequestedCashAmount = input.PlannedCash,
                 Items = items.Select(i => new TransactionItem { FishItemId = i.FishItemId, Quantity = i.Quantity, Unit = i.Unit.Trim().ToLowerInvariant(), UnitPrice = i.UnitPrice }).ToList()
             };
             db.Transactions.Add(sale);
@@ -158,7 +169,7 @@ public static class MobileApiHost
         ? Results.Problem("The development mobile API is disabled. Configure LISTLINK_MOBILE_API_KEY to enable it.", statusCode: StatusCodes.Status503ServiceUnavailable)
         : Results.Unauthorized();
 
-    private static List<MobileListingItemRequest> NormalizeItems(MobileListingRequest input) => input.Items.Count > 0
+    private static List<MobileListingItemRequest> NormalizeItems(MobileListingRequest input) => input.Items is { Count: > 0 }
         ? input.Items
         : [new MobileListingItemRequest { FishItemId = input.FishItemId, Quantity = input.Quantity, Unit = input.Unit, UnitPrice = input.UnitPrice }];
 
@@ -168,7 +179,7 @@ public static class MobileApiHost
         if (string.IsNullOrWhiteSpace(input.BuyerId) || items.Count == 0 || string.IsNullOrWhiteSpace(input.ListerId)) return "Buyer, at least one fish item, and lister are required.";
         var type = (input.SaleType ?? "").Trim().ToLowerInvariant();
         if (type is not ("wholesale" or "retail" or "mixed")) return "sale_type must be wholesale, retail, or mixed.";
-        if (items.Any(i => string.IsNullOrWhiteSpace(i.FishItemId) || i.Quantity <= 0 || i.UnitPrice <= 0 || decimal.Round(i.UnitPrice, 2) != i.UnitPrice || (i.Unit ?? "").Trim().ToLowerInvariant() is not ("kg" or "tub" or "banyera"))) return "Each fish line needs an item, positive quantity and price, and unit kg, tub, or banyera.";
+        if (items.Any(i => i is null || string.IsNullOrWhiteSpace(i.FishItemId) || i.Quantity <= 0 || i.UnitPrice <= 0 || decimal.Round(i.UnitPrice, 2) != i.UnitPrice || (i.Unit ?? "").Trim().ToLowerInvariant() is not ("kg" or "tub" or "banyera"))) return "Each fish line needs an item, positive quantity and price, and unit kg, tub, or banyera.";
         var source = (input.SellerSource ?? "").Trim().ToLowerInvariant();
         if (source is not ("terminal" or "byahedor")) return "seller_source must be terminal or byahedor.";
         if (source == "byahedor" && string.IsNullOrWhiteSpace(input.ByahedorId)) return "byahedor_id is required for a byahedor source.";

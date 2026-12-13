@@ -7,6 +7,7 @@
         <DataGridTextColumn Header="Receipt" Binding="{Binding Transaction.ReceiptNumber}"/>
         <DataGridTextColumn Header="Lister" Binding="{Binding RequestedBy}"/>
         <DataGridTextColumn Header="Requested (UTC)" Binding="{Binding RequestedAt}"/>
+        <DataGridTextColumn Header="Fish line" Binding="{Binding FishLineNumber}"/>
         <DataGridTextColumn Header="Field" Binding="{Binding Field}"/>
         <DataGridTextColumn Header="Original" Binding="{Binding Original}"/>
         <DataGridTextColumn Header="Proposed" Binding="{Binding Replacement}"/>

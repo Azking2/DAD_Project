@@ -23,7 +23,7 @@ public partial class CorrectionWindow : Window
         try
         {
             await using var db = await _factory.CreateDbContextAsync();
-            Requests.ItemsSource = await db.Corrections.AsNoTracking().Include(c => c.Transaction)
+            Requests.ItemsSource = await db.Corrections.AsNoTracking().Include(c => c.Transaction).ThenInclude(s => s.Items)
                 .OrderByDescending(c => c.Id).ToListAsync();
         }
         catch (Exception ex) { Feedback.Text = ex.Message; }

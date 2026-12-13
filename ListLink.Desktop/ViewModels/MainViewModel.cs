@@ -80,6 +80,15 @@ public partial class MainViewModel : ViewModelBase
     private int _paymentDetailLoadVersion;
     private Task _paymentDetailLoad = Task.CompletedTask;
 
+    public bool CanApproveCredit => SelectedDetail?.Summary.Status == "Awaiting payment";
+    public string RequestedPaymentText => SelectedDetail?.Summary.RequestedPaymentPlan switch
+    {
+        "cash" => "Buyer requested cash",
+        "credit" => "Buyer requested full credit",
+        "partial_credit" => $"Buyer requested partial payment · ₱{SelectedDetail.Summary.RequestedCashAmount:N2} cash",
+        _ => "Buyer payment preference unavailable"
+    };
+
     public decimal PaymentAppliedPreview => TryMoney(CashReceivedText, out var amount) && SelectedDetail is not null
         ? Math.Min(amount, SelectedDetail.Summary.Balance) : 0;
     public decimal PaymentChangePreview => TryMoney(CashReceivedText, out var amount) && SelectedDetail is not null
@@ -183,6 +192,8 @@ public partial class MainViewModel : ViewModelBase
 
     partial void OnSelectedDetailChanged(ListingDetail? value)
     {
+        OnPropertyChanged(nameof(CanApproveCredit));
+        OnPropertyChanged(nameof(RequestedPaymentText));
         OnPropertyChanged(nameof(PaymentAppliedPreview));
         OnPropertyChanged(nameof(PaymentChangePreview));
         OnPropertyChanged(nameof(PaymentCreditPreview));
@@ -242,7 +253,7 @@ public partial class MainViewModel : ViewModelBase
             ApplyAwaitingPaymentFilter();
             GrossSales = all.Sum(x => x.Total);
             PaymentsRecorded = all.Sum(x => x.Paid);
-            OutstandingCredit = all.Sum(x => x.Balance);
+            OutstandingCredit = all.Where(x => x.Status == "On credit").Sum(x => x.Balance);
             OpenListingsCount = all.Count(x => x.Balance > 0);
             var buyers = await _listingService.GetCustomersAsync();
             ActiveBuyersCount = buyers.Count;
@@ -303,6 +314,20 @@ public partial class MainViewModel : ViewModelBase
         catch (Exception ex) { PaymentMessage = ex.Message; }
     }
 
+
+    [RelayCommand]
+    private async Task ApproveCreditAsync()
+    {
+        var receipt = SelectedDetail?.Summary.ReceiptNumber;
+        if (!CanApproveCredit || receipt is null) return;
+        try
+        {
+            await _paymentService.ApproveCreditAsync(receipt, CashierId);
+            await RefreshAllAsync();
+            PaymentMessage = $"Approved {receipt} for credit. Cash received ₱0.00.";
+        }
+        catch (Exception ex) { PaymentMessage = ex.Message; }
+    }
 
     [RelayCommand]
     private async Task CollectCreditAsync()
@@ -417,7 +442,7 @@ public partial class MainViewModel : ViewModelBase
     private void ApplyCreditCustomerFilter()
     {
         var query = CustomerCreditQuery.Trim();
-        var rows = _allListingRows.Where(x => x.Balance > 0).GroupBy(x => x.BuyerId)
+        var rows = _allListingRows.Where(x => x.Status == "On credit").GroupBy(x => x.BuyerId)
             .Select(group =>
             {
                 var customer = _allCustomers.FirstOrDefault(c => c.Id == group.Key);
@@ -434,7 +459,7 @@ public partial class MainViewModel : ViewModelBase
     private void ApplyCreditListings()
     {
         var buyer = SelectedCreditCustomer?.CustomerId;
-        Replace(CreditListings, _allListingRows.Where(row => row.BuyerId == buyer && row.Balance > 0)
+        Replace(CreditListings, _allListingRows.Where(row => row.BuyerId == buyer && row.Status == "On credit")
             .OrderBy(row => row.TransactionDate));
     }
 

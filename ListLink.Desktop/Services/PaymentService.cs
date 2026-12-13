@@ -42,6 +42,23 @@ public sealed class PaymentService(IDbContextFactory<TerminalDbContext> contextF
             Math.Max(0, balance - applied), true, [new CreditAllocation(sale.ReceiptNumber, applied, Math.Max(0, balance - applied))]);
     }
 
+    public async Task ApproveCreditAsync(string receiptNumber, string cashierId)
+    {
+        await using var db = await contextFactory.CreateDbContextAsync();
+        await using var transaction = await db.Database.BeginTransactionAsync();
+        var sale = await db.Transactions.Include(x => x.Items).Include(x => x.Payments)
+            .SingleOrDefaultAsync(x => x.ReceiptNumber == receiptNumber);
+        if (sale is null) throw new PaymentRuleException("Listing could not be found.");
+        if (sale.HandledAt != null || sale.Payments.Count > 0)
+            throw new PaymentRuleException("The cashier has already handled this listing.");
+        if (sale.Items.Sum(item => item.Amount) <= 0)
+            throw new PaymentRuleException("There is no balance to approve for credit.");
+        sale.HandledAt = DateTime.Now;
+        sale.HandledBy = cashierId;
+        await db.SaveChangesAsync();
+        await transaction.CommitAsync();
+    }
+
     public async Task<PaymentOutcome> CollectCreditAsync(string customerId, decimal cashReceived, string cashierId,
         CancellationToken cancellationToken = default)
     {
@@ -51,7 +68,7 @@ public sealed class PaymentService(IDbContextFactory<TerminalDbContext> contextF
         await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
         var customer = await db.Customers.SingleOrDefaultAsync(x => x.Id == customerId, cancellationToken)
             ?? throw new PaymentRuleException("Customer not found. Search again and select a buyer.");
-        var sales = await db.Transactions.Where(x => x.CustomerId == customerId)
+        var sales = await db.Transactions.Where(x => x.CustomerId == customerId && (x.HandledAt != null || x.Payments.Any()))
             .Include(x => x.Items).Include(x => x.Payments)
             .OrderBy(x => x.TransactionDate).ThenBy(x => x.Id).ToListAsync(cancellationToken);
         var balances = sales.Select(s => (Sale: s, Balance: Math.Max(0, s.Items.Sum(i => i.Amount) - s.Payments.Sum(p => p.Amount))))

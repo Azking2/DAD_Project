@@ -29,6 +29,15 @@ public static class DatabaseInitializer
         };
         var existingFishIds = await db.FishItems.Select(f => f.Id).ToListAsync(cancellationToken);
         db.FishItems.AddRange(fish.Where(f => !existingFishIds.Contains(f.Id)));
+        var staff = new[]
+        {
+            new Employee { Id = "STAFF-L01", Name = "Demo Lister 01", Role = "lister" },
+            new Employee { Id = "STAFF-L02", Name = "Demo Lister 02", Role = "lister" },
+            new Employee { Id = "STAFF-L03", Name = "Demo Lister 03", Role = "lister" },
+            new Employee { Id = "STAFF-C01", Name = "Demo Cashier 01", Role = "cashier" },
+        };
+        var existingStaffIds = await db.Employees.Select(e => e.Id).ToListAsync(cancellationToken);
+        db.Employees.AddRange(staff.Where(e => !existingStaffIds.Contains(e.Id)));
         await db.SaveChangesAsync(cancellationToken);
         if (await db.Customers.AnyAsync(cancellationToken)) return;
 
@@ -38,13 +47,7 @@ public static class DatabaseInitializer
             new Customer { Id = "BUY-1058", Name = "Demo Buyer 1058", Address = "Valencia City", ContactNumber = "", CreditVerified = true },
             new Customer { Id = "BUY-1071", Name = "Demo Buyer 1071", Address = "Valencia City", ContactNumber = "", CreditVerified = false },
         };
-        var staff = new[]
-        {
-            new Employee { Id = "STAFF-L01", Name = "Demo Lister 01", Role = "lister" },
-            new Employee { Id = "STAFF-C01", Name = "Demo Cashier 01", Role = "cashier" },
-        };
         db.AddRange(buyers);
-        db.AddRange(staff);
         await db.SaveChangesAsync(cancellationToken);
 
         var today = DateTime.Today;
@@ -60,6 +63,11 @@ public static class DatabaseInitializer
         var older = Sale("CF-20261207-0998", "BUY-1058", "retail", today.AddDays(-1).AddHours(1), "FISH-012", 4, "kg", 200m);
         var newer = Sale("CF-20261208-0999", "BUY-1058", "wholesale", today.AddHours(1), "FISH-021", 0.5m, "tub", 2400m);
         var latest = Sale("CF-20261208-1000", "BUY-1058", "retail", today.AddHours(1).AddMinutes(20), "FISH-018", 10, "kg", 120m);
+        foreach (var credit in new[] { older, newer, latest })
+        {
+            credit.HandledAt = credit.TransactionDate;
+            credit.HandledBy = "STAFF-C01";
+        }
         db.Transactions.AddRange(full, partial, older, newer, latest);
         await db.SaveChangesAsync(cancellationToken);
         partial.HandledAt = partial.TransactionDate.AddMinutes(10);
